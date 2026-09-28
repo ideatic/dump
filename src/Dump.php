@@ -292,7 +292,7 @@ if (!function_exists('dump')) {
      */
     function dump(mixed ...$data): void
     {
-        call_user_func_array(['Dump', 'show'], $data);
+        Dump::show(...$data);
     }
 }
 
@@ -304,7 +304,7 @@ if (!function_exists('dumpdie')) {
         }
 
         // Dump info
-        call_user_func_array('dump', $data);
+        dump(...$data);
 
         // Exit
         die(1);
