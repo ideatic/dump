@@ -1,33 +1,130 @@
 # Dump
 
-Debugging tool which displays information about any PHP variable, class or exception.
+Debugging tool for PHP. It shows what is inside any variable, object or exception, as an interactive HTML tree or as plain text.
 
-Inspired in the tool [Krumo developed by mrasnika](http://krumo.sourceforge.net/).
+Inspired by [Krumo](http://krumo.sourceforge.net/), developed by mrasnika.
 
-### Usage
+![Screenshot of a dump](screenshot.png)
 
-For using `Dump`, you only need to include the script, and configure it with the URL of the static resources, and, optionally, with the special paths that your application use:
+## Features
 
-	include 'Dump.php';
-	Dump::config('/url/to/dump-static', array(
-	    'APP_PATH' => '/home/app/www',
-	    'SYSTEM_PATH' => '/home/app/src'
-	  )
-	);
-
-And then, for dump information about any variable, resource or exception you only need to do:
-	
-	dump($var)
-
-### Features
-
-- Interactive dump of almost types of variables.
+- Interactive tree for any type of variable.
+- Object reflection: private, protected and static properties, also from parent classes.
+- Exceptions with message, source code, context, previous exceptions and full trace.
 - Source code viewer with syntax highlighting.
-- Object reflection.
-- String viewer with plain and html mode.
-- Comprehensive analysis of exceptions.
-- Dynamic overlay that floats over top of web page. 
+- String viewer, as plain text or as HTML.
+- Overlay that shows a dump on top of the page.
+- Sensitive values are hidden.
+- No JavaScript dependencies to install. jQuery is not needed.
 
-### Screenshots
+## Requirements
 
-![](https://github.com/javiermarinros/dump/raw/master/screenshot.png)
+PHP 8.5 or later. There is an old version for PHP 7 in the `php7` branch.
+
+## Installation
+
+```bash
+composer require ideatic/dump:dev-main
+```
+
+The browser needs the files of the `assets` folder. Copy them (or link them) to a public folder of your site, and set its URL:
+
+```php
+Dump::config(
+    staticURL: '/dump-static',
+    specialPaths: [
+        'APP_PATH' => '/home/app/www', // /home/app/www/index.php is shown as APP_PATH/index.php
+    ],
+    nestingLevel: 5, // How many levels of arrays and objects are shown
+);
+```
+
+Copy the `assets` folder again each time you update the library: the PHP code and the assets must be from the same version.
+
+Without Composer, include `src/Dump.php`. It loads the rest by itself.
+
+## Usage
+
+```php
+dump($var);           // Show one or more variables
+dump($user, $order);
+dumpdie($var);        // Clean the output buffers, show the variable and exit
+```
+
+| Method | What it does |
+| --- | --- |
+| `Dump::show(...$data)` | Prints the variables as HTML. Same as `dump()` |
+| `Dump::render(...$data)` | Returns the HTML |
+| `Dump::renderData($name, $value)` | Returns the HTML of a variable with its name, and the file and line of the call |
+| `Dump::printR($data)` | Returns plain text, useful for logs and the console |
+| `Dump::backtrace()` | Returns the call stack as an array, with argument names and source code |
+| `Dump::backtraceSmall()` | Returns the call stack in one line |
+| `Dump::source($code, 'php')` | Returns the HTML of a piece of code with syntax highlighting |
+
+In the browser, click a node to open or close it. Double click to open or close all its children too.
+
+### Plain text
+
+```php
+echo Dump::printR(['id' => 7, 'tags' => ['a', 'b']]);
+```
+
+```
+[
+	id: 7,
+	tags: ["a", "b"]
+]
+```
+
+Use `format: 'text'` for a format like the one of `print_r()`.
+
+## Sensitive values
+
+Values marked as sensitive are shown as `##Sensitive##`:
+
+```php
+class Credentials
+{
+    #[Sensitive] // Any property
+    public string $token = '';
+
+    public function __construct(
+        public string $user,
+        #[\SensitiveParameter] private string $password, // Property promoted in the constructor
+    ) {
+    }
+}
+
+// Function arguments, in exceptions and backtraces
+function login(string $user, #[\SensitiveParameter] string $password): void
+{
+    throw new Exception('Login failed');
+}
+```
+
+PHP only allows `#[\SensitiveParameter]` on parameters, so use `#[Sensitive]` for the other properties.
+
+These values are **not** hidden:
+
+- A property that is not promoted, even if it is filled from a sensitive parameter. Mark the property with `#[Sensitive]`.
+- A secret written in the source code, if that part of the file is shown in the dump.
+
+## Development
+
+Open `examples/example.php` in a browser to see every type of dump:
+
+```bash
+php -S localhost:8000
+```
+
+Then go to <http://localhost:8000/examples/example.php>.
+
+`dump.min.js` and the files in `assets/CodeMirror` are generated (except the `graynight` and `default` themes). After you change `assets/dump.js`, or the CodeMirror version in `assets/build.sh`, run:
+
+```bash
+sh assets/build.sh
+```
+
+## License
+
+MIT

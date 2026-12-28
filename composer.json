@@ -11,6 +11,7 @@
     }
   ],
   "require": {
+    "php": ">=8.5",
     "ext-ctype": "*"
   },
   "autoload": {

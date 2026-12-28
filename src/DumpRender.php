@@ -7,21 +7,29 @@ declare(strict_types=1);
  */
 class DumpRender
 {
-    public bool $showCaller = true;
-    public bool $showTypes = true;
-    public bool $showExtraInfo = true;
-    /** @var 'html'|'json'|string */
-    public string $format = 'html';
+    /** Text shown instead of a sensitive value */
+    private const string SENSITIVE_MASK = '##Sensitive##';
 
-    public bool $countElements = true;
+    private array $_recursionObjects = [];
 
-    /** @var int Max nesting level to render */
-    public int $nestingLevel;
+    /** @var array<class-string, array<string, true>> Sensitive property names, by class */
+    private array $_sensitiveProperties = [];
 
-    /** @var string URL to assets */
-    public string $assetsURL;
-
-    private ?array $_recursionObjects;
+    /**
+     * @param int    $nestingLevel Max nesting level to render
+     * @param string $assetsURL    URL to assets
+     * @param string $format       'html', 'json' or any other value for plain text
+     */
+    public function __construct(
+            private readonly int $nestingLevel,
+            private readonly string $assetsURL,
+            private readonly string $format = 'html',
+            private readonly bool $showCaller = true,
+            private readonly bool $showTypes = true,
+            private readonly bool $showExtraInfo = true,
+            private readonly bool $countElements = true,
+    ) {
+    }
 
     /**
      * Gets information about one or more PHP variables and return it in HTML code.
@@ -30,46 +38,40 @@ class DumpRender
      */
     public function render(string|array $name, mixed $value = null): string
     {
-        // Prepare data
-        if (is_array($name)) {
-            $data = $name;
-        } else {
-            $data = [$name => $value];
-        }
-
+        $data = is_array($name) ? $name : [$name => $value];
         $showCaller = $this->showCaller;
 
         // Render data
         $action = '';
-        if (count($data) == 1 && (($e = reset($data)) instanceof Exception || ($e = reset($data)) instanceof Throwable)) {
+        $step = null;
+        if (count($data) == 1 && ($e = array_first($data)) instanceof Throwable) {
             $this->_recursionObjects = [];
             $inner = [$this->_renderException('', $e)];
 
             // Caller info
             $showCaller = $this->format == 'html';
             $action = 'Thrown';
-            $step['file'] = Dump::cleanPath($e->getFile());
-            $step['line'] = $e->getLine();
+            $step = ['file' => Dump::cleanPath($e->getFile()), 'line' => $e->getLine()];
         } else {
             $inner = [];
             foreach ($data as $name => $value) {
                 $this->_recursionObjects = [];
 
                 $inner[] = $this->_render(empty($name) || is_numeric($name) ? ($this->format == 'html' ? '...' : '') : $name, $value);
-
-                $this->_recursionObjects = null;
             }
 
             // Caller info
             if ($showCaller) {
                 $action = 'Called';
-                $trace = debug_backtrace();
-                while ($step = array_pop($trace)) {
-                    if (stripos($step['function'], 'dump') === 0 || (isset($step['class']) && strToLower($step['class']) == 'dump')) {
+                foreach (array_reverse(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS)) as $frame) {
+                    if (stripos($frame['function'], 'dump') === 0 || strtolower($frame['class'] ?? '') == 'dump') {
+                        // No hay fichero si la llamada viene de una función interna, p.ej. array_map('dump', ...)
+                        if (isset($frame['file'], $frame['line'])) {
+                            $step = ['file' => Dump::cleanPath($frame['file']), 'line' => $frame['line']];
+                        }
                         break;
                     }
                 }
-                $step['file'] = Dump::cleanPath($step['file']);
             }
         }
 
@@ -79,18 +81,14 @@ class DumpRender
             $result[] = '<div class="dump">';
 
             // Loader
-            $result[] = self::assetsLoader('init_dump($(".dump"),{static_url:"' . $this->assetsURL . '"})', $this->assetsURL);
+            $result[] = self::assetsLoader('init_dump(".dump",{static_url:"' . $this->assetsURL . '"})', $this->assetsURL);
 
             // Body
-            $result[] = '<ul class="dump-node dump-firstnode"><li>';
-            foreach ($inner as $item) {
-                $result[] = $item;
-            }
-            $result[] = '</li></ul>';
+            $result[] = '<ul class="dump-node dump-firstnode"><li>' . implode('', $inner) . '</li></ul>';
 
             // Footer
-            if (isset($step) && $showCaller) {
-                $result[] = $this->htmlElement('div', ['class' => 'dump-footer'], "{$action} from {$step['file']}, line {$step['line']}");
+            if ($step && $showCaller) {
+                $result[] = self::htmlElement('div', ['class' => 'dump-footer'], "{$action} from {$step['file']}, line {$step['line']}");
             }
 
             $result[] = '</div>';
@@ -99,7 +97,7 @@ class DumpRender
             $result = $inner;
 
             // Footer
-            if (isset($step) && $showCaller) {
+            if ($step && $showCaller) {
                 $result[] = "\n{$action} from {$step['file']}, line {$step['line']}";
             }
         }
@@ -109,64 +107,52 @@ class DumpRender
 
     private function _render(string $name, mixed $data, int $level = 0, ?string $metadata = null): string
     {
-        $memoryLimit = $this->_returnBytes(ini_get('memory_limit'));
-        if ($memoryLimit > 0 && memory_get_usage() > $memoryLimit * 0.75) {
-            $render = $this->_renderItem($name, '&times;', 'Memory exhausted', $level, $metadata);
-        } elseif ($data instanceof Throwable) {
-            $render = $this->_renderException($name, $data, $level);
-        } elseif (is_object($data)) {
-            $render = $this->_renderObject($name, $data, $level, $metadata);
-        } elseif (is_array($data)) {
-            $render = $this->_renderArray($name, $data, $level, $metadata);
-        } elseif (is_resource($data)) {
-            $render = $this->_renderItem($name, 'Resource', get_resource_type($data), $level, $metadata);
-        } elseif (is_string($data)) {
-            $html = '';
-            if ($this->format == 'html') {
-                if (preg_match('#^(\w+):\/\/([\w@][\w.:@]+)\/?[\w\.?=%&=\-@/$,]*$#', $data)) // URL
-                {
-                    $html = $this->htmlElement(
-                            'a',
-                            ['href' => $data, 'target' => '_blank'],
-                            htmlspecialchars($data),
-                    );
-                } elseif (preg_match('#^([a-zA-Z0-9_\-\.]+)@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.)|(([a-zA-Z0-9\-]+\.)+))([a-zA-Z]{2,4}|[0-9]{1,3})$#', $data)) {// Email
-                    $html = $this->htmlElement(
-                            'a',
-                            ['href' => "mailto:$data", 'target' => '_blank'],
-                            htmlspecialchars($data),
-                    );
-                } elseif (str_contains($data, '<') || strlen($data) > 15) {// Only expand if is a long text or HTML code
-                    $html = $this->htmlElement(
-                            'div',
-                            ['class' => 'dump-string'],
-                            htmlspecialchars(str_replace(['{', '}'], ['&#123;', '&#125;'], $data)),// Proteger plantillas Angular y Twig
-                    );
-                }
-            }
-
-            $render = $this->_renderItem(
-                    $name,
-                    'String',
-                    strlen($data) > 100 && $this->format == 'html' ? substr($data, 0, 100) . '...' : $data,
-                    $level,
-                    $metadata,
-                    strlen($data) . ' characters',
-                    $html,
-            );
-        } elseif (is_float($data)) {
-            $render = $this->_renderItem($name, 'Float', $data, $level, $metadata);
-        } elseif (is_integer($data)) {
-            $render = $this->_renderItem($name, 'Integer', $data, $level, $metadata);
-        } elseif (is_bool($data)) {
-            $render = $this->_renderItem($name, 'Boolean', $data ? 'TRUE' : 'FALSE', $level, $metadata);
-        } elseif (is_null($data)) {
-            $render = $this->_renderItem($name, 'NULL', null, $level, $metadata);
-        } else {
-            $render = $this->_renderItem($name, '?', '<pre>' . print_r($data, true) . '</pre>', $level, $metadata);
+        // PHP envuelve en este objeto los argumentos marcados como sensibles en las trazas
+        if ($data instanceof SensitiveParameterValue) {
+            $data = self::SENSITIVE_MASK;
         }
 
-        return $render;
+        $memoryLimit = ini_parse_quantity((string)ini_get('memory_limit'));
+        if ($memoryLimit > 0 && memory_get_usage() > $memoryLimit * 0.75) {
+            return $this->_renderItem($name, '×', 'Memory exhausted', $level, $metadata);
+        }
+
+        return match (true) {
+            $data instanceof Throwable => $this->_renderException($name, $data, $level),
+            is_object($data) => $this->_renderObject($name, $data, $level, $metadata),
+            is_array($data) => $this->_renderArray($name, $data, $level, $metadata),
+            is_string($data) => $this->_renderString($name, $data, $level, $metadata),
+            is_resource($data) => $this->_renderItem($name, 'Resource', get_resource_type($data), $level, $metadata),
+            is_float($data) => $this->_renderItem($name, 'Float', $data, $level, $metadata),
+            is_int($data) => $this->_renderItem($name, 'Integer', $data, $level, $metadata),
+            is_bool($data) => $this->_renderItem($name, 'Boolean', $data ? 'TRUE' : 'FALSE', $level, $metadata),
+            $data === null => $this->_renderItem($name, 'NULL', null, $level, $metadata),
+            default => $this->_renderItem($name, '?', print_r($data, true), $level, $metadata), // P.ej. un recurso ya cerrado
+        };
+    }
+
+    private function _renderString(string $name, string $data, int $level, ?string $metadata): string
+    {
+        $length = strlen($data);
+        $isHTML = $this->format == 'html';
+
+        $children = match (true) {
+            !$isHTML => '',
+            // URL
+            preg_match('#^(\w+):\/\/([\w@][\w.:@]+)\/?[\w\.?=%&=\-@/$,]*$#', $data) === 1
+                => self::htmlElement('a', ['href' => $data, 'target' => '_blank'], htmlspecialchars($data)),
+            // Email
+            preg_match('#^([a-zA-Z0-9_\-\.]+)@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.)|(([a-zA-Z0-9\-]+\.)+))([a-zA-Z]{2,4}|[0-9]{1,3})$#', $data) === 1
+                => self::htmlElement('a', ['href' => "mailto:{$data}", 'target' => '_blank'], htmlspecialchars($data)),
+            // Only expand if is a long text or HTML code. Las llaves se protegen por las plantillas Angular y Twig
+            $length > 15 || str_contains($data, '<')
+                => self::htmlElement('div', ['class' => 'dump-string'], htmlspecialchars(str_replace(['{', '}'], ['&#123;', '&#125;'], $data))),
+            default => '',
+        };
+
+        $value = $isHTML && $length > 100 ? substr($data, 0, 100) . '...' : $data;
+
+        return $this->_renderItem($name, 'String', $value, $level, $metadata, "{$length} characters", $children);
     }
 
     private function _renderItem(
@@ -184,7 +170,7 @@ class DumpRender
         if (!empty($type) && $this->showTypes) {
             $content = !empty($metadata) ? "{$metadata}, {$type}" : $type;
             if ($this->format == 'html') {
-                $info .= $this->htmlElement('span', ['class' => 'dump-type'], $content);
+                $info .= self::htmlElement('span', ['class' => 'dump-type'], $content);
             } else {
                 $info .= $content;
             }
@@ -193,7 +179,7 @@ class DumpRender
             if (!empty($info)) {
                 $info .= ', ';
             }
-            $info .= $this->format == 'html' ? $this->htmlElement('span', ['class' => 'dump-info'], $extraInfo) : $extraInfo;
+            $info .= $this->format == 'html' ? self::htmlElement('span', ['class' => 'dump-info'], $extraInfo) : $extraInfo;
         }
 
         // Child data
@@ -203,11 +189,9 @@ class DumpRender
 
         $result = [];
         if ($this->format == 'html') {
-            if (!isset($class)) {
-                $class = strtolower($type);
-            }
+            $class ??= strtolower($type);
 
-            $result[] = $this->htmlElement(
+            $result[] = self::htmlElement(
                     'div',
                     ['class' => ['dump-header', $class, empty($children) ? '' : ' dump-collapsed']],
                     [
@@ -318,151 +302,108 @@ class DumpRender
         $message = Dump::cleanPath($exception->getMessage());
 
         if ($this->format == 'html') {
-            $children[] = $this->htmlElement('div', ['class' => 'dump-exception'], htmlspecialchars($message));
-        }
+            $children[] = self::htmlElement('div', ['class' => 'dump-exception'], htmlspecialchars($message));
 
-        // Source code
-        if ($this->format == 'html') {
+            // Source code
             $trace = Dump::backtrace($exception->getTrace());
-            foreach ($trace as $step) {
-                if ($step['file'] == $path && $step['line'] == $exception->getLine()) {
-                    $source = $step['source'];
-                    break;
-                }
-            }
-            if (!isset($source)) {
-                $source = self::getSource($exception->getFile(), $exception->getLine());
-            }
-            if (!empty($source)) {
-                $children[] = $this->_renderSourceCode('Source', $source, $exception->getLine(), $path);
+            $source = self::getSource($exception->getFile(), $exception->getLine());
+            if ($source) {
+                $children[] = $this->_renderSourceCode('Source', $source, $level + 1, $path, $exception->getLine());
             }
         } else {
-            $children[] = $this->_renderItem('Location', '', $path . ':' . $exception->getLine(), $level + 1);
+            $children[] = $this->_renderItem('Location', '', "{$path}:{$exception->getLine()}", $level + 1);
 
-            $trace = Dump::backtraceSmall($exception->getTrace(), false);
+            $trace = Dump::backtraceSmall($exception->getTrace());
         }
 
-        // Context and data
-        if (property_exists($exception, 'context')) {
-            $context = $exception->context;
-            $children[] = $this->_render('Context', $context, $level + 1);
-        }
-        if (method_exists($exception, 'getContext')) {
-            $context = $exception->getContext();
-            $children[] = $this->_render('Context', $context, $level + 1);
-        }
-        if (property_exists($exception, 'data')) {
-            $data = $exception->data;
-            if ($data !== null) {
-                $children[] = $this->_render('Data', $data, $level + 1);
+        // Optional information
+        $fields = [
+            'Context' => $this->_exceptionField($exception, 'context'),
+            'Data' => $this->_exceptionField($exception, 'data'),
+            'Code' => $exception->getCode() ?: null,
+            'Previous' => $exception->getPrevious(),
+            'UserMessage' => $this->_exceptionField($exception, 'userMessage') ?: null,
+        ];
+        foreach ($fields as $label => $value) {
+            if ($value !== null) {
+                $children[] = $this->_render($label, $value, $level + 1);
             }
         }
-        if (method_exists($exception, 'getData')) {
-            $data = $exception->getData();
-            if ($data !== null) {
-                $children[] = $this->_render('Data', $data, $level + 1);
-            }
-        }
-
-        $code = $exception->getCode();
-        if ($code) {
-            $children[] = $this->_render('Code', $code, $level + 1);
-        }
-
-        $data = $exception->getPrevious();
-        if ($data !== null) {
-            $children[] = $this->_render('Previous', $data, $level + 1);
-        }
-
-        if (method_exists($exception, 'getUserMessage')) {
-            $data = $exception->getUserMessage();
-            if ($data) {
-                $children[] = $this->_render('UserMessage', $data, $level + 1);
-            }
-        }
-
-        // Backtrace (en modo texto)
-        if (!is_array($trace)) {
-            $children[] = $this->_renderItem('Trace', '', $trace, $level + 1);
-        }
-
-        // Fields
-        // $children[] = $this->_render_object('Fields', $e, $level + 1, '', ['message', 'trace']);
 
         // Backtrace
-        if (is_array($trace)) {
+        if (is_string($trace)) {
+            if ($trace !== '') {
+                $children[] = $this->_renderItem('Trace', '', $trace, $level + 1);
+            }
+        } else {
             $traceChildren = [];
 
             foreach ($trace as $stepIndex => $step) {
                 $stepChildren = [];
                 foreach ($step as $k => $v) {
-                    if ($k == 'source' && is_string($v) && !empty($v)) {
+                    if ($k == 'source' && $v) {
                         $stepChildren[] = $this->_renderSourceCode($k, $v, $level + 1, $step['file'], $step['line']);
-                    } elseif (!in_array($k, ['function', 'file', 'line'])) {
+                    } elseif (!in_array($k, ['function', 'file', 'line'], true)) {
                         $stepChildren[] = $this->_render($k, $v, $level + 1);
                     }
                 }
 
-
-                $info = (isset($step['args']) ? count($step['args']) : 0) . ' parameters';
+                $info = count($step['args']) . ' parameters';
                 $traceChildren[] = $this->_renderItem((string)$stepIndex, $step['function'], '', $level, '', $info, $stepChildren);
             }
 
             $children[] = $this->_renderItem('Trace', count($trace) . ' steps', '', $level, '', '', $traceChildren);
         }
 
-        if ($level == 0) {
-            return $this->_renderItem(get_class($exception), '', strip_tags($message), $level, '', '', $children, 'exception');
-        } else {
-            return $this->_renderItem($name, get_class($exception), strip_tags($message), $level, '', '', $children, 'exception');
-        }
+        // En el primer nivel no hay nombre de variable: se muestra la clase en su lugar
+        [$name, $type] = $level == 0 ? [$exception::class, ''] : [$name, $exception::class];
+
+        return $this->_renderItem($name, $type, strip_tags($message), $level, '', '', $children, 'exception');
     }
 
-    private function _renderArray(string $name, array $data, int $level = 0, ?string $metadata = null, array $ignoredKeys = []): string
+    /**
+     * Reads optional information of an exception, from its public property or from its getter
+     */
+    private function _exceptionField(Throwable $exception, string $property): mixed
     {
-        if ($level < $this->nestingLevel || empty($data)) { // Render items
+        if (isset($this->_getSensitiveProperties($exception)[$property])) {
+            return self::SENSITIVE_MASK;
+        }
+
+        // Fuera de la clase, get_object_vars solo devuelve las propiedades públicas e inicializadas
+        $value = get_object_vars($exception)[$property] ?? null;
+        $getter = 'get' . ucfirst($property);
+        if ($value === null && method_exists($exception, $getter) && is_callable([$exception, $getter])) {
+            $value = $exception->$getter();
+        }
+
+        return $value;
+    }
+
+    private function _renderArray(string $name, array $data, int $level = 0, ?string $metadata = null): string
+    {
+        if ($level < $this->nestingLevel || !$data) { // Render items
+            // Ignore keys in normal zero-based indexed arrays
+            $ignoreKeys = $this->format == 'json' && array_is_list($data);
+
             $children = [];
-
-            $ignoreKeys = false;
-            $allScalar = false;
-            if ($this->format == 'json') { // Ignore keys in normal zero-based indexed arrays (array_is_list)
-                $ignoreKeys = array_is_list($data);
-                $allScalar = true;
-                foreach ($data as $value) {
-                    if (!is_scalar($value)) {
-                        $allScalar = false;
-                        break;
-                    }
-                }
-            }
-
             foreach ($data as $key => $value) {
-                if (in_array($key, $ignoredKeys)) {
-                    continue;
-                }
-
                 $children[] = $this->_render($ignoreKeys ? '' : (string)$key, $value, $level + 1);
             }
 
-            if ($this->format == 'json' && $ignoreKeys && $allScalar) {
-                $totalLength = 0;
-                foreach ($children as $child) {
-                    $totalLength += strlen($child);
-                }
-
-                if ($totalLength < 450) {
-                    return ($name ? "{$name}: " : '') . '[' . str_replace(["\n", "\t"], '', implode(', ', $children)) . ']';
-                }
+            // Short lists of scalars are rendered in one line
+            if ($ignoreKeys && array_all($data, fn(mixed $value): bool => is_scalar($value)) && array_sum(array_map(strlen(...), $children)) < 450) {
+                return ($name ? "{$name}: " : '') . '[' . str_replace(["\n", "\t"], '', implode(', ', $children)) . ']';
             }
         } else {
             $children = '∞';
         }
 
         // Render item
-        return $this->_renderItem($name, 'Array', '', $level, $metadata, $this->countElements ? (count($data) . ' items') : '', $children);
+        return $this->_renderItem($name, 'Array', '', $level, $metadata, $this->countElements ? count($data) . ' items' : '', $children);
     }
 
-    private function _renderObject(string $name, object $data, int $level = 0, ?string $metadata = null, array $ignoredProperties = []): string
+    private function _renderObject(string $name, object $data, int $level = 0, ?string $metadata = null): string
     {
         $recursive = $level > 4 && in_array($data, $this->_recursionObjects, true);
 
@@ -470,72 +411,28 @@ class DumpRender
         if ($level < $this->nestingLevel && !$recursive) {
             // Render object fields
             $children = [];
+            $rendered = [];
+            $sensitive = $this->_getSensitiveProperties($data);
 
             if (method_exists($data, '__debugInfo')) {
-                $properties = $data->__debugInfo();
-
-                if (!is_array($properties)) {
-                    $properties = ['' => $properties];
-                }
+                $properties = $data->__debugInfo() ?? [];
             } else {
-                if (!($data instanceof stdClass) && class_exists('ReflectionClass', false)) {
-                    $current = new ReflectionClass($data);
-                    $privateData = null;
-                    while ($current) {
-                        foreach ($current->getProperties() as $property) {
-                            if (in_array($property->name, $ignoredProperties)) {
-                                continue;
-                            }
-
-                            // Get metadata
-                            $meta = [];
-                            if ($property->isStatic()) {
-                                $meta[] = 'Static';
-                            }
-                            if ($property->isPrivate()) {
-                                $meta[] = 'Private';
-                            }
-                            if ($property->isProtected()) {
-                                $meta[] = 'Protected';
-                            }
-                            if ($property->isPublic()) {
-                                $meta[] = 'Public';
-                            }
-
-                            // Build field
-                            $value = null;
-
-                            if (count($property->getAttributes(SensitiveParameter::class)) > 0
-                                    || count($property->getAttributes('Sensitive')) > 0) {
-                                $value = '##Sensitive##';
-                            } else {
-                                try {
-                                    $propertyName = $property->name;
-                                    if ($property->isPublic() && isset($data->$propertyName)) {
-                                        $value = $property->getValue($data);
-                                    } elseif (isset($data->$propertyName)) {
-                                        $value = $property->getValue($data);
-                                    } else {
-                                        if (!isset($privateData)) { // Initialize object private data
-                                            $privateData = $this->_getPrivateData($data, []);
-                                        }
-
-                                        if (array_key_exists($property->name, $privateData)) {
-                                            $value = $privateData[$property->name];
-                                        } else {
-                                            $value = '?';
-                                        }
-                                    }
-                                } catch (Throwable $err) {
-                                    $value = '##ERROR##';
-                                }
-                            }
-
-                            $children[] = $this->_render($property->name, $value, $level + 1, implode(', ', $meta));
-                            $ignoredProperties[] = $property->name;
+                // Declared properties, including the private ones of the parent classes
+                for ($class = $data instanceof stdClass ? null : new ReflectionClass($data); $class; $class = $class->getParentClass()) {
+                    foreach ($class->getProperties() as $property) {
+                        if (isset($rendered[$property->name])) {
+                            continue;
                         }
-                        $current = $current->getParentClass();
-                        $propertiesCount = count($ignoredProperties);
+
+                        $visibility = match (true) {
+                            $property->isPrivate() => 'Private',
+                            $property->isProtected() => 'Protected',
+                            default => 'Public',
+                        };
+                        $value = isset($sensitive[$property->name]) ? self::SENSITIVE_MASK : $this->_getPropertyValue($property, $data);
+
+                        $children[] = $this->_render($property->name, $value, $level + 1, $property->isStatic() ? "Static, {$visibility}" : $visibility);
+                        $rendered[$property->name] = true;
                     }
                 }
 
@@ -549,104 +446,72 @@ class DumpRender
 
             // Add properties as child of the current node
             foreach ($properties as $key => $value) {
-                if (in_array($key, $ignoredProperties)) {
-                    continue;
+                if (!isset($rendered[$key])) {
+                    // __debugInfo() puede devolver propiedades sensibles
+                    $children[] = $this->_render((string)$key, isset($sensitive[$key]) ? self::SENSITIVE_MASK : $value, $level + 1);
                 }
-
-                $children[] = $this->_render((string)$key, $value, $level + 1);
-                $propertiesCount++;
             }
 
+            $propertiesCount = count($children);
             $this->_recursionObjects[] = $data;
         } else {
             $children = '∞';
         }
 
         // Render item
-        return $this->_renderItem($name, 'Object', get_class($data), $level, $metadata, "{$propertiesCount} fields", $children);
+        return $this->_renderItem($name, 'Object', $data::class, $level, $metadata, "{$propertiesCount} fields", $children);
     }
 
-    private function _getPrivateData(object $object, ?array $default = null): array|null
+    private function _getPropertyValue(ReflectionProperty $property, object $object): mixed
     {
-        for ($method = 0; $method < 2; $method++) {
-            try {
-                $rawData = false;
-                if ($method == 0) {
-                    // Based on a hack to access private properties: http://derickrethans.nl/private-properties-exposed.html
-                    $rawData = (array)$object;
-                } elseif ($method == 1) {
-                    // Try to get it using serialize()
-                    $class_name = get_class($object);
-                    $serialized = serialize($object);
+        $name = $property->name;
 
-                    if (preg_match('/' . preg_quote($class_name, '/') . '.\:(\d+)/', $serialized, $match)) {
-                        $prop_count = $match[1];
-                        $class_name_len = strlen($class_name);
-
-                        $serialized_array = str_replace(
-                                "O:{$class_name_len}:\"{$class_name}\":{$prop_count}:",
-                                "a:{$prop_count}:",
-                                $serialized,
-                        );
-
-                        if ($serialized != $serialized_array) {
-                            $rawData = unserialize($serialized_array);
-                        }
-                    }
-                }
-
-                if ($rawData !== false) {
-                    $data = [];
-                    foreach ($rawData as $key => $value) {
-                        $pos = strrpos($key, "\0");
-
-                        if ($pos !== false) { // Remove special names given by php ( "\0*\0" for protected fields, "\0$class_name\0" for private)
-                            $key = substr($key, $pos + 1);
-                        }
-
-                        $data[$key] = $value;
-                    }
-
-                    if (!empty($data)) {
-                        return $data;
-                    }
-                }
-            } catch (Exception $err) {
-            }
+        try {
+            return match (true) {
+                $property->isStatic() => $property->isInitialized() ? $property->getValue() : '?',
+                $property->isInitialized($object) => $property->getValue($object),
+                isset($object->$name) => $object->$name, // Propiedad eliminada con unset() y servida por __get
+                default => '?',
+            };
+        } catch (Throwable) {
+            return '##ERROR##';
         }
-
-        return $default;
     }
 
     /**
-     * Convert PHP config size to bytes (11M -> 11*1024*1024)
+     * Names of the properties whose value must be hidden: those promoted from a constructor parameter marked with
+     * #[\SensitiveParameter], and those marked with #[Sensitive]
+     *
+     * @return array<string, true>
      */
-    private function _returnBytes(string $val): int
+    private function _getSensitiveProperties(object $object): array
     {
-        $val = trim($val);
-        $last = strtolower($val[strlen($val) - 1]);
-
-        if (is_numeric($last)) {
-            return (int)$val;
+        if (isset($this->_sensitiveProperties[$object::class])) {
+            return $this->_sensitiveProperties[$object::class];
         }
 
-        $val = intval(substr($val, 0, -1));
-        switch ($last) {
-            // The 'G' modifier is available since PHP 5.1.0
-            case 'g':
-                $val *= 1024;
-            case 'm':
-                $val *= 1024;
-            case 'k':
-                $val *= 1024;
+        $names = [];
+        // Se recorren también los padres, porque sus propiedades privadas no aparecen en la clase hija
+        for ($class = new ReflectionClass($object); $class; $class = $class->getParentClass()) {
+            foreach ($class->getProperties() as $property) {
+                if ($property->getAttributes('Sensitive')) {
+                    $names[$property->name] = true;
+                }
+            }
+
+            // PHP no copia #[\SensitiveParameter] a la propiedad promocionada: hay que mirar el parámetro
+            foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
+                if ($parameter->isPromoted() && $parameter->getAttributes(SensitiveParameter::class)) {
+                    $names[$parameter->name] = true;
+                }
+            }
         }
 
-        return $val;
+        return $this->_sensitiveProperties[$object::class] = $names;
     }
 
     private function _renderSourceCode(string $name, string $value, int $level, ?string $file = null, ?int $line = null): string
     {
-        $editLink = '';
         return $this->_renderItem(
                 $name,
                 '',
@@ -654,7 +519,7 @@ class DumpRender
                 $level,
                 '',
                 '',
-                $this->htmlElement('div', ['class' => 'dump-source'], $editLink . $value),
+                self::htmlElement('div', ['class' => 'dump-source'], $value),
         );
     }
 
@@ -671,21 +536,24 @@ class DumpRender
         }
 
         // Open file
-        $file = fopen($file, 'r');
+        $handle = fopen($file, 'r');
+        if (!$handle) {
+            return null;
+        }
 
         // Set padding
         $start = max(1, $lineNumber - $padding);
         $end = $lineNumber + $padding;
 
         $source = [];
-        for ($line = 1; ($row = fgets($file)) !== false && $line < $end; $line++) {
+        for ($line = 1; ($row = fgets($handle)) !== false && $line < $end; $line++) {
             if ($line >= $start) {
                 $source[] = trim($row) == '' ? "&nbsp;\n" : htmlspecialchars($row, ENT_NOQUOTES);
             }
         }
 
         // Close file
-        fclose($file);
+        fclose($handle);
 
         return '<pre class="dump-code" data-language="php" data-from="' . $start . '" data-highlight="' . $lineNumber .
                 '" data-theme="graynight">' . implode('', $source) . '</pre>';
@@ -697,28 +565,34 @@ class DumpRender
         ob_start();
         ?>
         <script>
-            window.jQuery || document.write('<script src="<?= $staticURL ?>/jquery.js"><\/script>');</script>
-        <script>
-            var _dumpq = _dumpq || [];
-            _dumpq.push(function () {
-                <?= $onLoadCode ?>;
-            });
-            (function ($, init) {
-                var loadq = function () {
-                    while ((i = _dumpq.shift()) !== undefined) {
-                        i();
+            (function () {
+                var queue = window._dumpq = window._dumpq || [];
+                var run = function () {
+                    while (queue.length) {
+                        queue.shift()();
                     }
-                    init = true;
                 };
 
-                if (!init) {
-                    $.getScript("<?= $staticURL ?>/dump.js", loadq);
-                    $("head").append($("<link rel='stylesheet' type='text/css' href='<?= $staticURL ?>/dump.css' />"));
-                    init = 'loading';
-                } else if (init !== 'loading') {
-                    loadq();
+                queue.push(function () {
+                    <?= $onLoadCode ?>;
+                });
+
+                if (window.init_dump) {
+                    run();
+                } else if (!queue.loading) { // Varios dumps en la misma página comparten una sola carga
+                    queue.loading = true;
+
+                    var link = document.createElement('link');
+                    link.rel = 'stylesheet';
+                    link.href = '<?= $staticURL ?>/dump.css';
+                    document.head.append(link);
+
+                    var script = document.createElement('script');
+                    script.src = '<?= $staticURL ?>/dump.js';
+                    script.onload = run;
+                    document.head.append(script);
                 }
-            })(window.jQuery, window.init_dump);
+            })();
         </script>
         <noscript>
             <style>@import url("<?= $staticURL ?>/dump.css");
@@ -737,20 +611,15 @@ class DumpRender
         if (is_array($attributes)) {
             $atts = '';
             foreach ($attributes as $key => $val) {
-                if ($key == 'class' && is_array($val)) {
-                    $val = implode(' ', array_filter($val));
-                } elseif ($key == 'style' && is_array($val)) {
-                    $val = implode(';', array_filter($val));
-                } elseif (is_bool($val)) {
-                    // XHTML compatibility
-                    if ($val) {
-                        $val = $key;
-                    } else {
-                        continue;
-                    }
+                if (is_array($val)) {
+                    $val = implode($key == 'style' ? ';' : ' ', array_filter($val));
+                } elseif ($val === false) {
+                    continue;
+                } elseif ($val === true) { // XHTML compatibility
+                    $val = $key;
                 }
 
-                $atts .= " $key=\"$val\"";
+                $atts .= " {$key}=\"{$val}\"";
             }
             return $atts;
         }

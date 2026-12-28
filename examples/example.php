@@ -37,6 +37,14 @@ function baz($a, $b) {
     echo '<h2>Debug backtrace (processed)</h2>';
     dump(Dump::backtrace(debug_backtrace()));
 
+    echo '<h2>Sensitive values</h2>';
+    dump(new Credentials('admin', '1234'));
+    try {
+        login('admin', '1234');
+    } catch (Exception $e) {
+        dump($e);
+    }
+
     echo '<h2>Recursion</h2>';
     //array
     $a = array('a', 'b');
@@ -49,6 +57,17 @@ function baz($a, $b) {
 
     echo '<h2>Test source code</h2>';
     echo Dump::source(file_get_contents(__FILE__));
+}
+
+function login(string $user, #[\SensitiveParameter] string $password) {
+    throw new Exception('Login failed');
+}
+
+class Credentials {
+
+    public function __construct(public string $user, #[\SensitiveParameter] private string $password) {
+    }
+
 }
 
 class Baz {
