@@ -1,222 +1,500 @@
-/* Iconos en SVG incrustado, para no depender de otros ficheros */
+/* Colores: siguen el modo claro u oscuro del sistema. Para fijar uno: .dump { color-scheme: dark } */
 .dump {
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='3' height='3' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1H0zM1 1h1v1H1zM2 2h1v1H2z'/%3E%3C/svg%3E") #222;
-    border: 8px solid #000;
-    color: #FFF;
-    font-family: "Consolas", "Courier New", "Lucida Console", monospace;
-    font-size: 12px;
-    line-height: 1;
-    white-space: normal;
-    padding: 5px;
-    margin: 5px;
+    color-scheme: light dark;
+    --dump-background: light-dark(#fff, #17181c);
+    --dump-background-soft: light-dark(#f5f6f8, #1f2126);
+    --dump-border: light-dark(#dfe2e7, #34373f);
+    --dump-text: light-dark(#1f2328, #e8e9ec);
+    --dump-text-soft: light-dark(#5f6570, #a0a3ad);
+    --dump-name: light-dark(#0b57b0, #8ab4f8);
+    --dump-string: light-dark(#1a7037, #a5d6a0);
+    --dump-number: light-dark(#9a4a00, #f2b880);
+    --dump-constant: light-dark(#7136b8, #c7a4ff);
+    --dump-class: light-dark(#0b6b66, #7fd1c7);
+    --dump-error: light-dark(#b3261e, #ff9a92);
+    --dump-error-background: light-dark(#fdecea, #3a1f1f);
+
+    /* Iconos en SVG incrustado, para no depender de otros ficheros. Se usan como máscara, así toman el color del texto */
+    --dump-icon-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E");
+    --dump-icon-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 11h12v9H6zM9 11V7a3 3 0 0 1 6 0v4'/%3E%3C/svg%3E");
+    --dump-icon-error: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4L2.5 20h19zM12 10v4M12 17v.1'/%3E%3C/svg%3E");
+    --dump-icon-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9'/%3E%3C/svg%3E");
+    --dump-icon-all: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 9l4-4 4 4M8 15l4 4 4-4'/%3E%3C/svg%3E");
+    --dump-icon-full: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7'/%3E%3C/svg%3E");
+    --dump-icon-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+
     position: relative;
     z-index: 999;
     clear: both;
-
-    -webkit-border-radius: 10px;
-    -moz-border-radius: 10px;
-    border-radius: 10px;
+    margin: 5px;
+    border: 1px solid var(--dump-border);
+    border-radius: 8px;
+    overflow: hidden; /* Navegadores sin clip */
+    overflow: clip; /* A diferencia de hidden, permite que la cabecera sea sticky */
+    background: var(--dump-background);
+    color: var(--dump-text);
+    font: 13px/1.5 ui-monospace, Menlo, Consolas, "Courier New", monospace;
+    text-align: left;
+    white-space: normal;
 }
 
-.dump .dump-header {
-    float: left;
-    clear: both;
+.dump *, .dump-dialog {
+    box-sizing: border-box;
+}
+
+.dump [hidden] {
+    display: none !important;
+}
+
+.dump :focus-visible {
+    outline: 2px solid var(--dump-name);
+    outline-offset: -2px;
+}
+
+/* Árbol */
+.dump ul.dump-node {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.dump ul.dump-node > li {
+    display: block;
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
 .dump .dump-content {
-    clear: both;
-    display:none;
-    margin-left: 15px;
+    display: none;
 }
 
-.dump span {
+.dump .dump-content .dump-content {
+    margin-left: 9px;
+    padding-left: 10px;
+    border-left: 1px solid var(--dump-border);
+}
+
+.dump .dump-firstnode > li > .dump-content > .dump-node {
+    padding: 6px;
+}
+
+/* Filas. dump.js mete su contenido en .dump-label, para que los botones queden fuera de la zona que abre el nodo */
+.dump .dump-header {
+    display: flex;
+    align-items: center;
+    min-height: 26px;
+    padding-right: 4px;
+    border-radius: 4px;
+}
+
+.dump .dump-header:hover {
+    background: var(--dump-background-soft);
+}
+
+.dump .dump-label {
+    flex: 1;
+    min-width: 0;
+    padding: 3px 4px 3px 22px;
+    border-radius: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    position: relative;
+}
+
+.dump .dump-item > .dump-label {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.dump .dump-label > span {
     display: inline;
 }
 
-ul.dump-node {
-    margin: 0 0 0 10px;
-    padding: 0;
-    overflow: hidden;
-}
-
-ul.dump-firstnode {
-    margin-top: 5px;
-    margin-bottom: 5px;
-    text-align: left;
-}
-
-ul.dump-node li {
-    display: block;
-    list-style: none;
-    margin: 0 !important;
-    padding: 0 !important;
-}
-
-.dump .dump-header {
-    padding: 2px 0 3px 20px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M2 0h1v1h-1zM3 1h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM3 3h1v1h-1zM5 3h1v1h-1zM2 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM3 5h1v1h-1zM5 5h1v1h-1zM2 6h1v1h-1zM4 6h1v1h-1zM3 7h1v1h-1zM2 8h1v1h-1z'/%3E%3C/svg%3E");
-    background-position: 6px center;
-    background-repeat: no-repeat;
-    white-space: nowrap;
+.dump .dump-item > .dump-label > span {
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.dump .dump-collapsed {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9'%3E%3Cpath fill='%23fff' d='M2 0v9l5-4.5z'/%3E%3C/svg%3E");
+.dump .dump-item > .dump-label > .dump-name {
+    flex-shrink: 0;
+    max-width: 60%;
+}
+
+.dump .dump-item > .dump-label > .dump-modifier {
+    flex-shrink: 0;
+}
+
+.dump .dump-item > .dump-label > .dump-info {
+    flex-shrink: 20;
+}
+
+.dump .dump-collapsed > .dump-label {
     cursor: pointer;
 }
 
-.dump .dump-expanded {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9'%3E%3Cpath fill='%23fff' d='M0 2h9L4.5 7z'/%3E%3C/svg%3E");
+.dump .dump-collapsed > .dump-label::before {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: calc(50% - 6px);
+    width: 12px;
+    height: 12px;
+    background: var(--dump-text-soft);
+    -webkit-mask: var(--dump-icon-arrow) center / contain no-repeat;
+    mask: var(--dump-icon-arrow) center / contain no-repeat;
+    transition: transform .2s ease-in-out;
 }
 
+.dump .dump-expanded > .dump-label::before {
+    transform: rotate(90deg);
+}
+
+/* Fila principal, con las herramientas */
+.dump .dump-firstnode > li > .dump-header {
+    position: sticky;
+    top: 0;
+    z-index: 10; /* Por encima de las capas de CodeMirror */
+    flex-wrap: wrap; /* Si el dump es estrecho, la búsqueda pasa a otra línea */
+    gap: 4px;
+    min-height: 36px;
+    padding: 4px 6px;
+    border-radius: 0;
+    background: var(--dump-background-soft);
+}
+
+.dump .dump-firstnode > li > .dump-header:not(:first-child),
+.dump .dump-firstnode > li > .dump-expanded + .dump-content {
+    border-top: 1px solid var(--dump-border);
+}
+
+.dump .dump-firstnode > li > .dump-header:has(> .dump-search) > .dump-label {
+    flex: 999 1 260px;
+}
+
+.dump .dump-firstnode > li > .dump-header:has(> .dump-search) > .dump-copy { /* Encima del final del título, para no ocupar sitio junto a la búsqueda */
+    margin-left: -49px;
+    z-index: 1;
+    background: inherit;
+}
+
+.dump .dump-search {
+    flex: 1 1 140px;
+    max-width: 100%;
+    width: 140px;
+    min-width: 60px;
+    height: 28px;
+    margin: 0;
+    padding: 0 8px;
+    border: 1px solid var(--dump-border);
+    border-radius: 6px;
+    background: var(--dump-background);
+    box-shadow: none;
+    color: var(--dump-text);
+    font: 12px system-ui, sans-serif;
+}
+
+.dump .dump-count {
+    min-width: 2ch;
+    color: var(--dump-text-soft);
+    font-size: 12px;
+    text-align: right;
+}
+
+.dump .dump-count:empty {
+    display: none;
+}
+
+.dump .dump-button {
+    all: unset;
+    box-sizing: border-box;
+    flex: none;
+    padding: 1px 8px;
+    border-radius: 4px;
+    color: var(--dump-text-soft);
+    font: 12px/1.5 system-ui, sans-serif;
+    cursor: pointer;
+}
+
+.dump .dump-button:hover, .dump .dump-button[aria-pressed=true] {
+    background: var(--dump-border);
+    color: var(--dump-text);
+}
+
+.dump .dump-button:focus-visible {
+    outline: 2px solid var(--dump-name);
+    outline-offset: -2px;
+}
+
+.dump .dump-icon {
+    width: 28px;
+    height: 28px;
+    padding: 6px;
+}
+
+.dump .dump-icon::before {
+    content: "";
+    display: block;
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    -webkit-mask: var(--dump-icon) center / contain no-repeat;
+    mask: var(--dump-icon) center / contain no-repeat;
+}
+
+.dump .dump-all {
+    --dump-icon: var(--dump-icon-all);
+}
+
+.dump .dump-full {
+    --dump-icon: var(--dump-icon-full);
+}
+
+.dump.overlay .dump-full {
+    --dump-icon: var(--dump-icon-close);
+}
+
+@media (hover: hover) {
+    .dump .dump-copy {
+        opacity: 0;
+    }
+
+    .dump .dump-header:hover > .dump-copy, .dump .dump-copy:focus-visible {
+        opacity: 1;
+    }
+}
+
+/* Valores */
 .dump .dump-name {
-    color: #4a8fd9;
-    font-weight: bold;
-    margin-right: 5px;
+    color: var(--dump-name);
+    font-weight: 600;
 }
 
-.dump .dump-info {
-    color: #953FA1;
+.dump .dump-modifier, .dump .dump-info {
+    color: var(--dump-text-soft);
+    font-size: 12px;
 }
 
-.dump .dump-value {
-    color: #FFFD70;
-    margin-left: 5px;
+.dump .string > .dump-label > .dump-value {
+    color: var(--dump-string);
 }
 
-.dump a{
-    color:#4a8fd9;
+.dump .string > .dump-label > .dump-value::before, .dump .string > .dump-label > .dump-value::after {
+    content: '"';
 }
 
-.dump a[target=_blank]{
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cg fill='none' stroke='%234a8fd9' stroke-width='1.5'%3E%3Cpath d='M6.5 4.75H3.75v7.5h7.5V9.5'/%3E%3Cpath d='M8.5 3.75h3.75V7.5M12 4 7 9'/%3E%3C/g%3E%3C/svg%3E") no-repeat;
-    padding-left: 17px;
+.dump .integer > .dump-label > .dump-value, .dump .float > .dump-label > .dump-value {
+    color: var(--dump-number);
 }
 
+.dump .boolean > .dump-label > .dump-value, .dump .null > .dump-label > .dump-value {
+    color: var(--dump-constant);
+}
 
+.dump .array > .dump-label > .dump-value, .dump .object > .dump-label > .dump-value, .dump .step > .dump-label > .dump-type {
+    color: var(--dump-class);
+}
 
-.dump-string, .dump-exception, .dump-source {
-    background: #121212;
-    border: 1px dotted #323232;
-    padding: 5px;
-    margin: 5px 0;
-    position: relative;
-    word-wrap: break-word;
+.dump .source > .dump-label > .dump-value, .dump .sensitive > .dump-label > .dump-value {
+    color: var(--dump-text-soft);
+}
+
+.dump .sensitive > .dump-label > .dump-value::before, .dump .exception > .dump-label > .dump-name::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 8px;
+    vertical-align: -3px;
+    background: currentColor;
+    -webkit-mask: var(--dump-icon-lock) center / contain no-repeat;
+    mask: var(--dump-icon-lock) center / contain no-repeat;
+}
+
+.dump .exception > .dump-label > .dump-name::before {
+    -webkit-mask-image: var(--dump-icon-error);
+    mask-image: var(--dump-icon-error);
+}
+
+.dump .exception > .dump-label > .dump-name {
+    color: var(--dump-error);
+}
+
+.dump .dump-header.exception, .dump .dump-firstnode > li > .dump-header.exception {
+    background: var(--dump-error-background);
+}
+
+.dump a {
+    color: var(--dump-name);
+}
+
+.dump a[target=_blank]::before {
+    content: "";
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    margin: 0 6px 0 4px;
+    vertical-align: -2px;
+    background: currentColor;
+    -webkit-mask: var(--dump-icon-link) center / contain no-repeat;
+    mask: var(--dump-icon-link) center / contain no-repeat;
+}
+
+.dump .dump-string, .dump .dump-exception, .dump .dump-source {
+    margin: 4px 0;
+    border-radius: 6px;
+    background: var(--dump-background-soft);
+}
+
+.dump .dump-string-text, .dump .dump-exception {
+    padding: 6px 10px;
+    overflow-wrap: anywhere;
     white-space: pre-wrap;
 }
 
-.dump-string, .dump-string-text {
-    font-family: Consolas, monospace;
-    white-space: pre;
+.dump .dump-string-text {
+    color: var(--dump-string);
 }
 
-.dump-string iframe {
-    width: 100%;
-    height: 500px;
+.dump .dump-string-tools {
+    display: flex;
+    gap: 4px;
+    padding: 4px 4px 0;
 }
 
-.dump-source {
-    padding: 1em 0 1em 0;
-    margin: 0;
-}
-
-.dump-source .activeline {
-    background-color: #2C2C29 !important;
-}
-
-.dump-string-tools {
-    display: none;
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    background-color: #F8F8F8;
-    padding: 8px;
-    border: 2px solid #323232;
-    color: #222;
-}
-
-.dump-string:hover .dump-string-tools {
+.dump .dump-string iframe {
     display: block;
+    width: 100%;
+    height: 300px;
+    border: 0;
+    border-radius: 4px;
+    background: #fff;
+    color-scheme: light;
 }
 
-.dump-string-tools span {
-    cursor: pointer;
+.dump .dump-footer {
+    padding: 6px 12px;
+    border-top: 1px solid var(--dump-border);
+    color: var(--dump-text-soft);
+    font-size: 12px;
 }
 
-.dump-selected {
-    text-decoration: underline;
+::highlight(dump-search) {
+    background-color: rgba(255, 190, 0, .45);
 }
 
-.dump-footer {
-    border-top: 1px dotted white;
-    padding-top: 5px;
-}
-/* Types */
-.dump-header.exception .dump-name {
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='25' height='25'%3E%3Ccircle cx='12.5' cy='12.5' r='11.5' fill='%23d8403e' stroke='%23a32321'/%3E%3Cpath fill='%23fff' d='M10.6 5.5h3.8l-.8 9h-2.2z'/%3E%3Ccircle cx='12.5' cy='18' r='1.8' fill='%23fff'/%3E%3C/svg%3E") no-repeat left center;
-    color: #C83937;
-    line-height: 25px;
-    padding: 12px 0 12px 30px;
+/* Código fuente */
+
+.dump .dump-source {
+    padding: 6px 0;
 }
 
-/* Overlay */
+.dump .dump-source pre.dump-code {
+    margin: 0;
+    padding: 0 10px;
+    border: 0;
+    overflow: auto;
+    background: none;
+    color: inherit;
+    font: inherit;
+}
 
-.dump-expand {
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath fill='%23fff' d='M2 8h7v5H2z'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='1.3' d='M10.5 3.7h2.8v2.8M13 4l-3 3'/%3E%3C/svg%3E");
-    width: 16px;
-    height: 16px;
-    cursor: pointer;
+.dump .dump-source .CodeMirror {
+    background: none;
+    color: var(--dump-text);
+    font: inherit;
+}
 
-    position: absolute;
-    right: 5px;
-    bottom: 5px;
+.dump .dump-source .CodeMirror .CodeMirror-gutters {
+    border: 0;
+    background: var(--dump-background-soft);
+}
+
+.dump .dump-source .CodeMirror .CodeMirror-linenumber {
+    padding: 0 14px 0 10px;
+    color: var(--dump-text-soft);
+}
+
+.dump .dump-source .CodeMirror .CodeMirror-lines pre.CodeMirror-line {
+    padding: 0 10px 0 0;
+    color: var(--dump-text);
+    font: inherit;
+    line-height: 1.5;
+}
+
+.dump .dump-source .CodeMirror .highlighted {
+    background: var(--dump-error-background) !important;
+}
+
+.dump .dump-source .CodeMirror .CodeMirror-gutter-background.highlighted {
+    box-shadow: inset 3px 0 var(--dump-error);
+}
+
+.dump .dump-source .CodeMirror div.CodeMirror-selected {
+    background: light-dark(#cfe0f7, #35435c) !important;
+}
+
+.dump .dump-source .CodeMirror .cm-keyword, .dump .dump-source .CodeMirror .cm-atom {
+    color: var(--dump-constant);
+}
+
+.dump .dump-source .CodeMirror .cm-string {
+    color: var(--dump-string);
+}
+
+.dump .dump-source .CodeMirror .cm-number {
+    color: var(--dump-number);
+}
+
+.dump .dump-source .CodeMirror .cm-builtin {
+    color: var(--dump-class);
+}
+
+.dump .dump-source .CodeMirror .cm-variable-2 {
+    color: var(--dump-name);
+}
+
+.dump .dump-source .CodeMirror .cm-comment, .dump .dump-source .CodeMirror .cm-meta {
+    color: var(--dump-text-soft);
+}
+
+.dump .dump-source .CodeMirror .cm-def, .dump .dump-source .CodeMirror .cm-variable, .dump .dump-source .CodeMirror .cm-variable-3 {
+    color: var(--dump-text);
+}
+
+/* Vista completa. El diálogo ocupa toda la ventana: es el fondo y tiene el scroll cuando el dump es largo */
+.dump-dialog {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 6vh max(16px, calc(50% - 520px));
+    border: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: rgba(15, 16, 19, .6);
+}
+
+.dump-dialog::backdrop {
+    background: none;
 }
 
 .dump.overlay {
-    z-index: 1101;
-    position: absolute;
-    opacity: 0;
-    width: 70%;
-    left: 15%;
-    right: 15%;
-
-    box-shadow: 0 0 20px #000;
-    -moz-box-shadow: 0 0 20px #000;
-    -webkit-box-shadow: 0 0 20px #000;
+    margin: 0;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
 }
 
-.dump.overlay .dump-expand {
-    display: none; /* Hide expand button */
+.dump.overlay .dump-firstnode > li > .dump-header {
+    top: -6vh; /* Compensa el margen del diálogo */
 }
 
-#dump-overlay {
-    background-color: #777;
-    cursor: pointer;
-    display: block;
-    opacity: 0.7;
-    display: none;
-    left: 0;
-    position: absolute;
-    top: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 1100;
-}
-
-.dump .dump-close {
-    width: 30px;
-    height: 30px;
-    cursor: pointer;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Ccircle cx='15' cy='13' r='10' stroke='%23fff' stroke-width='2'/%3E%3Cpath stroke='%23fff' stroke-width='2.5' stroke-linecap='round' d='m11.5 9.5 7 7m0-7-7 7'/%3E%3C/svg%3E");
-    position: absolute;
-    right: -20px;
-    top: -20px;
-}
-
-
-/* Automatic height for CodeMirror. Its stylesheet is loaded after this one, so it needs !important */
-.CodeMirror {
-    height: auto !important;
+@media (prefers-reduced-motion: reduce) {
+    .dump .dump-label::before {
+        transition: none !important;
+    }
 }

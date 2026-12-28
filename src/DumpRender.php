@@ -57,7 +57,7 @@ class DumpRender
             foreach ($data as $name => $value) {
                 $this->_recursionObjects = [];
 
-                $inner[] = $this->_render(empty($name) || is_numeric($name) ? ($this->format == 'html' ? '...' : '') : $name, $value);
+                $inner[] = $this->_render(empty($name) || is_numeric($name) ? '' : $name, $value);
             }
 
             // Caller info
@@ -111,6 +111,9 @@ class DumpRender
         if ($data instanceof SensitiveParameterValue) {
             $data = self::SENSITIVE_MASK;
         }
+        if ($data === self::SENSITIVE_MASK && $this->format == 'html') {
+            return $this->_renderItem($name, 'Sensitive', 'Sensitive value hidden', $level, $metadata);
+        }
 
         $memoryLimit = ini_parse_quantity((string)ini_get('memory_limit'));
         if ($memoryLimit > 0 && memory_get_usage() > $memoryLimit * 0.75) {
@@ -138,21 +141,21 @@ class DumpRender
 
         $children = match (true) {
             !$isHTML => '',
-            // URL
-            preg_match('#^(\w+):\/\/([\w@][\w.:@]+)\/?[\w\.?=%&=\-@/$,]*$#', $data) === 1
+            // URL. Otros esquemas no se enlazan, porque javascript:// ejecutaría código
+            preg_match('#^(https?|ftp):\/\/([\w@][\w.:@]+)\/?[\w\.?=%&=\-@/$,]*$#i', $data) === 1
                 => self::htmlElement('a', ['href' => $data, 'target' => '_blank'], htmlspecialchars($data)),
             // Email
             preg_match('#^([a-zA-Z0-9_\-\.]+)@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.)|(([a-zA-Z0-9\-]+\.)+))([a-zA-Z]{2,4}|[0-9]{1,3})$#', $data) === 1
                 => self::htmlElement('a', ['href' => "mailto:{$data}", 'target' => '_blank'], htmlspecialchars($data)),
             // Only expand if is a long text or HTML code. Las llaves se protegen por las plantillas Angular y Twig
             $length > 15 || str_contains($data, '<')
-                => self::htmlElement('div', ['class' => 'dump-string'], htmlspecialchars(str_replace(['{', '}'], ['&#123;', '&#125;'], $data))),
+                => self::htmlElement('div', ['class' => 'dump-string'], str_replace(['{', '}'], ['&#123;', '&#125;'], htmlspecialchars($data))),
             default => '',
         };
 
         $value = $isHTML && $length > 100 ? substr($data, 0, 100) . '...' : $data;
 
-        return $this->_renderItem($name, 'String', $value, $level, $metadata, "{$length} characters", $children);
+        return $this->_renderItem($name, 'String', $value, $level, $metadata, $length . ($isHTML ? ' chars' : ' characters'), $children);
     }
 
     private function _renderItem(
@@ -165,21 +168,20 @@ class DumpRender
             mixed $children = null,
             ?string $class = null,
     ): string {
+        if ($this->format == 'html') {
+            return $this->_renderItemHTML($name, $type, $value, $metadata, $extraInfo, $children, $class);
+        }
+
         // Variable info
         $info = '';
         if (!empty($type) && $this->showTypes) {
-            $content = !empty($metadata) ? "{$metadata}, {$type}" : $type;
-            if ($this->format == 'html') {
-                $info .= self::htmlElement('span', ['class' => 'dump-type'], $content);
-            } else {
-                $info .= $content;
-            }
+            $info .= !empty($metadata) ? "{$metadata}, {$type}" : $type;
         }
         if (!empty($extraInfo)) {
             if (!empty($info)) {
                 $info .= ', ';
             }
-            $info .= $this->format == 'html' ? self::htmlElement('span', ['class' => 'dump-info'], $extraInfo) : $extraInfo;
+            $info .= $extraInfo;
         }
 
         // Child data
@@ -188,109 +190,141 @@ class DumpRender
         }
 
         $result = [];
-        if ($this->format == 'html') {
-            $class ??= strtolower($type);
+        if ($name !== '') {
+            if ($this->format == 'json') {
+                $result[] = "{$name}: ";
+            } else {
+                $result[] = "[{$name}] => ";
+            }
+        }
 
-            $result[] = self::htmlElement(
-                    'div',
-                    ['class' => ['dump-header', $class, empty($children) ? '' : ' dump-collapsed']],
-                    [
-                            ['span', ['class' => 'dump-name'], htmlspecialchars($name)],
-                            empty($info) || !$this->showExtraInfo ? '' : " ({$info})",
-                            ' ',
-                            ['span', ['class' => 'dump-value'], htmlspecialchars((string)$value)],
-                    ],
-            );
+        // Value
+        $typeInfo = !empty($info) && $this->showTypes ? $info : '';
+        if ($this->format == 'json') {
+            if ($type == 'String') {
+                $result[] = "\"{$value}\"";
+                $typeInfo = false;
+            } elseif ($type == 'NULL') {
+                $result[] = 'NULL';
+                $typeInfo = false;
+            } elseif ($type == 'Integer' || $type == 'Boolean' || $type == 'Float') {
+                $result[] = $value;
 
-            if (!empty($children)) {
-                $result[] = "<div class=\"dump-content {$class}\"><ul class=\"dump-node\">";
-
-                foreach ($children as $item) {
-                    $result[] = '<li>';
-                    $result[] = $item;
-                    $result[] = '</li>';
+                if (!($type == 'Float' && ctype_digit("{$value}"))) {// Si es float pero sin decimales, mostrar el tipo
+                    $typeInfo = false;
                 }
-
-                $result[] = "</ul></div>";
+            } elseif ($type == 'Object') {
+                $typeInfo = preg_replace('/\bObject\,?\s*/i', "{$value}, ", $typeInfo);
+            } elseif ($type == 'Array') {
+                $typeInfo = preg_replace('/\bArray\,?\s*/i', '', $typeInfo);// Ya se diferencian arrays de objetos
+            } else {
+                $result[] = $value . ' ';
             }
         } else {
-            if ($name !== '') {
-                if ($this->format == 'json') {
-                    $result[] = "{$name}: ";
-                } else {
-                    $result[] = "[{$name}] => ";
-                }
+            $result[] = $value;
+        }
+
+        // Value info
+        if ($this->format != 'json') {
+            if ($typeInfo) {
+                $result[] = " ({$typeInfo})";
             }
 
-            // Value
-            $typeInfo = !empty($info) && $this->showTypes ? $info : '';
-            if ($this->format == 'json') {
-                if ($type == 'String') {
-                    $result[] = "\"{$value}\"";
-                    $typeInfo = false;
-                } elseif ($type == 'NULL') {
-                    $result[] = 'NULL';
-                    $typeInfo = false;
-                } elseif ($type == 'Integer' || $type == 'Boolean' || $type == 'Float') {
-                    $result[] = $value;
+            $result[] = "\n";
+        }
 
-                    if (!($type == 'Float' && ctype_digit("{$value}"))) {// Si es float pero sin decimales, mostrar el tipo
-                        $typeInfo = false;
-                    }
-                } elseif ($type == 'Object') {
-                    $typeInfo = preg_replace('/\bObject\,?\s*/i', "{$value}, ", $typeInfo);
-                } elseif ($type == 'Array') {
-                    $typeInfo = preg_replace('/\bArray\,?\s*/i', '', $typeInfo);// Ya se diferencian arrays de objetos
-                } else {
-                    $result[] = $value . ' ';
+        if (!empty($children)) {
+            $opener = $type == 'Array' ? '[' : '{';
+
+            if ($this->format == 'json') {
+                $result[] = $opener;
+                if ($typeInfo) {
+                    $result[] = str_replace(', 1 fields', '', " // {$typeInfo}");
                 }
             } else {
-                $result[] = $value;
+                $result[] = $opener;
             }
 
-            // Value info
-            if ($this->format != 'json') {
-                if ($typeInfo) {
-                    $result[] = " ({$typeInfo})";
-                }
+            $result[] = "\n";
 
-                $result[] = "\n";
+
+            $pad = "\t";// $pad = '    ';
+            foreach ($children as $k => $item) {
+                $children[$k] = $pad . str_replace("\n", "\n{$pad}", trim($item));
             }
+            $result[] = implode($this->format == 'json' ? ",\n" : "\n", $children);
 
-            if (!empty($children)) {
-                $opener = $type == 'Array' ? '[' : '{';
-
-                if ($this->format == 'json') {
-                    $result[] = $opener;
-                    if ($typeInfo) {
-                        $result[] = str_replace(', 1 fields', '', " // {$typeInfo}");
-                    }
-                } else {
-                    $result[] = $opener;
-                }
-
-                $result[] = "\n";
-
-
-                $pad = "\t";// $pad = '    ';
-                foreach ($children as $k => $item) {
-                    $children[$k] = $pad . str_replace("\n", "\n{$pad}", trim($item));
-                }
-                $result[] = implode($this->format == 'json' ? ",\n" : "\n", $children);
-
-                $result[] = "\n" . ($type == 'Array' ? ']' : '}') . "\n";
-            } elseif ($this->format == 'json') {
-                if ($type == 'Array') {
-                    $result[] = "[]\n";
-                } elseif ($type == 'Object') {
-                    $result[] = "{} // {$typeInfo}\n";
-                } elseif ($typeInfo) {
-                    $result[] = " // {$typeInfo}";
-                }
+            $result[] = "\n" . ($type == 'Array' ? ']' : '}') . "\n";
+        } elseif ($this->format == 'json') {
+            if ($type == 'Array') {
+                $result[] = "[]\n";
+            } elseif ($type == 'Object') {
+                $result[] = "{} // {$typeInfo}\n";
+            } elseif ($typeInfo) {
+                $result[] = " // {$typeInfo}";
             }
         }
 
         return implode('', $result);
+    }
+
+    /**
+     * @param string|list<string>|null $children
+     */
+    private function _renderItemHTML(
+            string $name,
+            string $type,
+            mixed $value,
+            ?string $metadata,
+            string $extraInfo,
+            string|array|null $children,
+            ?string $class,
+    ): string {
+        $class ??= ctype_alpha($type) ? strtolower($type) : '';
+
+        // El color ya indica el tipo de estos valores: su nombre solo se muestra al pasar el ratón
+        $isKnownType = in_array($type, ['Array', 'Object', 'String', 'Integer', 'Float', 'Boolean', 'NULL', 'Sensitive'], true);
+        $value = match ($type) {
+            'Array' => 'array',
+            'NULL' => 'null',
+            'Boolean' => strtolower((string)$value),
+            'Float' => var_export($value, true), // Conserva el .0 de los números sin decimales
+            default => (string)$value,
+        };
+
+        $label = [];
+        if ($name !== '') {
+            $label[] = self::htmlElement('span', ['class' => 'dump-name'], htmlspecialchars($name));
+        }
+        if ($this->showExtraInfo) {
+            // La visibilidad pública es la normal: solo se indican las demás
+            $modifiers = trim(str_replace('public', '', strtolower($metadata ?? '')), ', ');
+            if ($modifiers !== '') {
+                $label[] = self::htmlElement('span', ['class' => 'dump-modifier'], $modifiers);
+            }
+            if ($type !== '' && $this->showTypes && !$isKnownType) {
+                $label[] = self::htmlElement('span', ['class' => 'dump-type'], htmlspecialchars($type));
+            }
+        }
+        if ($value !== '' || $type == 'String') {
+            $label[] = self::htmlElement('span', ['class' => 'dump-value'], htmlspecialchars($value));
+        }
+        if ($extraInfo !== '' && $this->showExtraInfo) {
+            $label[] = self::htmlElement('span', ['class' => 'dump-info'], htmlspecialchars($extraInfo));
+        }
+
+        $attributes = ['class' => ['dump-header', 'dump-item', $class, empty($children) ? '' : 'dump-collapsed']];
+        if ($isKnownType && $this->showTypes && $this->showExtraInfo) {
+            $attributes['title'] = $metadata ? "{$metadata}, {$type}" : $type;
+        }
+        $result = self::htmlElement('div', $attributes, implode(' ', $label));
+
+        if (!empty($children)) {
+            $items = '<li>' . implode('</li><li>', (array)$children) . '</li>';
+            $result .= "<div class=\"dump-content {$class}\"><ul class=\"dump-node\">{$items}</ul></div>";
+        }
+
+        return $result;
     }
 
     private function _renderException(string $name, Throwable $exception, int $level = 0): string
@@ -302,7 +336,10 @@ class DumpRender
         $message = Dump::cleanPath($exception->getMessage());
 
         if ($this->format == 'html') {
-            $children[] = self::htmlElement('div', ['class' => 'dump-exception'], htmlspecialchars($message));
+            // El mensaje ya está en la cabecera: solo se repite si ahí no se puede leer entero
+            if (strlen($message) > 80 || str_contains($message, "\n") || strip_tags($message) !== $message) {
+                $children[] = self::htmlElement('div', ['class' => 'dump-exception'], htmlspecialchars($message));
+            }
 
             // Source code
             $trace = Dump::backtrace($exception->getTrace());
@@ -341,18 +378,20 @@ class DumpRender
             foreach ($trace as $stepIndex => $step) {
                 $stepChildren = [];
                 foreach ($step as $k => $v) {
-                    if ($k == 'source' && $v) {
-                        $stepChildren[] = $this->_renderSourceCode($k, $v, $level + 1, $step['file'], $step['line']);
+                    if ($k == 'source') {
+                        if ($v) { // Las llamadas internas de PHP no tienen código
+                            $stepChildren[] = $this->_renderSourceCode($k, $v, $level + 1, $step['file'], $step['line']);
+                        }
                     } elseif (!in_array($k, ['function', 'file', 'line'], true)) {
                         $stepChildren[] = $this->_render($k, $v, $level + 1);
                     }
                 }
 
-                $info = count($step['args']) . ' parameters';
-                $traceChildren[] = $this->_renderItem((string)$stepIndex, $step['function'], '', $level, '', $info, $stepChildren);
+                $info = $step['file'] ? "{$step['file']}:{$step['line']}" : '';
+                $traceChildren[] = $this->_renderItem((string)$stepIndex, $step['function'], '', $level, '', $info, $stepChildren, 'step');
             }
 
-            $children[] = $this->_renderItem('Trace', count($trace) . ' steps', '', $level, '', '', $traceChildren);
+            $children[] = $this->_renderItem('Trace', '', '', $level, '', count($trace) . ' steps', $traceChildren, 'trace');
         }
 
         // En el primer nivel no hay nombre de variable: se muestra la clase en su lugar
@@ -447,8 +486,9 @@ class DumpRender
             // Add properties as child of the current node
             foreach ($properties as $key => $value) {
                 if (!isset($rendered[$key])) {
-                    // __debugInfo() puede devolver propiedades sensibles
-                    $children[] = $this->_render((string)$key, isset($sensitive[$key]) ? self::SENSITIVE_MASK : $value, $level + 1);
+                    // __debugInfo() puede devolver propiedades sensibles. Con (array)$this, su clave es "\0Clase\0nombre"
+                    $plainKey = substr((string)$key, (int)strrpos("\0{$key}", "\0"));
+                    $children[] = $this->_render((string)$key, isset($sensitive[$plainKey]) ? self::SENSITIVE_MASK : $value, $level + 1);
                 }
             }
 
@@ -494,8 +534,11 @@ class DumpRender
         // Se recorren también los padres, porque sus propiedades privadas no aparecen en la clase hija
         for ($class = new ReflectionClass($object); $class; $class = $class->getParentClass()) {
             foreach ($class->getProperties() as $property) {
-                if ($property->getAttributes('Sensitive')) {
-                    $names[$property->name] = true;
+                foreach ($property->getAttributes() as $attribute) {
+                    // Dentro de un namespace, PHP resuelve #[Sensitive] como App\Sensitive
+                    if (preg_match('/(^|\\\\)Sensitive$/i', $attribute->getName())) {
+                        $names[$property->name] = true;
+                    }
                 }
             }
 
@@ -520,6 +563,7 @@ class DumpRender
                 '',
                 '',
                 self::htmlElement('div', ['class' => 'dump-source'], $value),
+                'source',
         );
     }
 
@@ -556,7 +600,7 @@ class DumpRender
         fclose($handle);
 
         return '<pre class="dump-code" data-language="php" data-from="' . $start . '" data-highlight="' . $lineNumber .
-                '" data-theme="graynight">' . implode('', $source) . '</pre>';
+                '" data-theme="graynight">' . rtrim(implode('', $source), "\r\n") . '</pre>';
     }
 
 

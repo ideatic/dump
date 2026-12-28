@@ -4,7 +4,7 @@ Debugging tool for PHP. It shows what is inside any variable, object or exceptio
 
 Inspired by [Krumo](http://krumo.sourceforge.net/), developed by mrasnika.
 
-![Screenshot of a dump](screenshot.png)
+![An object and an exception shown by Dump](screenshot.png)
 
 ## Features
 
@@ -12,8 +12,11 @@ Inspired by [Krumo](http://krumo.sourceforge.net/), developed by mrasnika.
 - Object reflection: private, protected and static properties, also from parent classes.
 - Exceptions with message, source code, context, previous exceptions and full trace.
 - Source code viewer with syntax highlighting.
-- String viewer, as plain text or as HTML.
-- Overlay that shows a dump on top of the page.
+- String viewer, as plain text or as an HTML preview.
+- Search by name, by value and inside the source code.
+- Copy any value, or a whole array or object as text.
+- Full view of a dump on top of the page.
+- Light and dark mode.
 - Sensitive values are hidden.
 - No JavaScript dependencies to install. jQuery is not needed.
 
@@ -61,7 +64,17 @@ dumpdie($var);        // Clean the output buffers, show the variable and exit
 | `Dump::backtraceSmall()` | Returns the call stack in one line |
 | `Dump::source($code, 'php')` | Returns the HTML of a piece of code with syntax highlighting |
 
-In the browser, click a node to open or close it. Double click to open or close all its children too.
+In the browser, click a node to open or close it. Double click to open or close all its children too. You can also use the keyboard: `Tab` to move, `Enter` to open or close, and `Esc` to leave the full view.
+
+Small dumps start open. If a page has more than 5 dumps, all of them start closed.
+
+The colors follow the light or dark mode of the system. To always use one of them, add this to your page:
+
+```css
+html .dump {
+    color-scheme: dark; /* or light */
+}
+```
 
 ### Plain text
 
@@ -80,7 +93,7 @@ Use `format: 'text'` for a format like the one of `print_r()`.
 
 ## Sensitive values
 
-Values marked as sensitive are shown as `##Sensitive##`:
+Values marked as sensitive are hidden. The HTML shows a lock instead, and the plain text shows `##Sensitive##`:
 
 ```php
 class Credentials
