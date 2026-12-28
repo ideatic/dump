@@ -29,439 +29,438 @@
     margin: 5px;
     border: 1px solid var(--dump-border);
     border-radius: 8px;
-    overflow: hidden; /* Navegadores sin clip */
     overflow: clip; /* A diferencia de hidden, permite que la cabecera sea sticky */
     background: var(--dump-background);
     color: var(--dump-text);
     font: 13px/1.5 ui-monospace, Menlo, Consolas, "Courier New", monospace;
     text-align: left;
     white-space: normal;
+
+    [hidden] {
+        display: none !important;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--dump-name);
+        outline-offset: -2px;
+    }
+
+    /* Árbol */
+    .dump-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .dump-list > * {
+        display: block;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .dump-node > .dump-list { /* Contenido de un nodo. dump.js lo muestra al abrirlo */
+        display: none;
+    }
+
+    .dump-node .dump-node > .dump-list {
+        margin-left: 9px;
+        padding-left: 10px;
+        border-left: 1px solid var(--dump-border);
+    }
+
+    /* Filas. dump.js añade los botones junto a .dump-label, que es la zona que abre el nodo */
+    .dump-header {
+        display: flex;
+        align-items: center;
+        min-height: 26px;
+        padding-right: 4px;
+        border-radius: 4px;
+    }
+
+    .dump-header:hover {
+        background: var(--dump-background-soft);
+    }
+
+    .dump-label {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        flex: 1;
+        min-width: 0;
+        padding: 3px 4px 3px 22px;
+        border-radius: 4px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        position: relative;
+    }
+
+    .dump-label > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .dump-label > .dump-name {
+        flex-shrink: 0;
+        max-width: 60%;
+    }
+
+    .dump-label > .dump-modifier {
+        flex-shrink: 0;
+    }
+
+    .dump-label > .dump-info {
+        flex-shrink: 20;
+    }
+
+    .dump-label[aria-expanded] {
+        cursor: pointer;
+    }
+
+    .dump-label[aria-expanded]::before {
+        content: "";
+        position: absolute;
+        left: 4px;
+        top: calc(50% - 6px);
+        width: 12px;
+        height: 12px;
+        background: var(--dump-text-soft);
+        mask: var(--dump-icon-arrow) center / contain no-repeat;
+        transition: transform .2s ease-in-out;
+    }
+
+    .dump-label[aria-expanded=true]::before {
+        transform: rotate(90deg);
+    }
+
+    /* Variables del primer nivel, con las herramientas en su fila */
+    > .dump-list > .dump-node {
+        display: contents; /* Así la fila con las herramientas sigue visible en todo el dump, no solo en su variable */
+
+        > .dump-list {
+            padding: 6px;
+        }
+
+        > .dump-header {
+            position: sticky;
+            top: 0;
+            z-index: 10; /* Por encima de las capas de CodeMirror */
+            flex-wrap: wrap; /* Si el dump es estrecho, la búsqueda pasa a otra línea */
+            gap: 4px;
+            min-height: 36px;
+            padding: 4px 6px;
+            border-radius: 0;
+            background: var(--dump-background-soft);
+        }
+
+        + .dump-node > .dump-header,
+        > .dump-header:has(> [aria-expanded=true]) + .dump-list {
+            border-top: 1px solid var(--dump-border);
+        }
+
+        > .dump-header:has(> .dump-search) > .dump-label {
+            flex: 999 1 260px;
+        }
+
+        > .dump-header:has(> .dump-search) > .dump-copy { /* Encima del final del título, para no ocupar sitio junto a la búsqueda */
+            margin-left: -49px;
+            z-index: 1;
+            background: inherit;
+        }
+
+        @media (scripting: none) {
+            > .dump-list {
+                display: block;
+            }
+        }
+    }
+
+    .dump-search {
+        flex: 1 1 140px;
+        max-width: 100%;
+        width: 140px;
+        min-width: 60px;
+        height: 28px;
+        margin: 0;
+        padding: 0 8px;
+        border: 1px solid var(--dump-border);
+        border-radius: 6px;
+        background: var(--dump-background);
+        box-shadow: none;
+        color: var(--dump-text);
+        font: 12px system-ui, sans-serif;
+    }
+
+    .dump-count {
+        min-width: 2ch;
+        color: var(--dump-text-soft);
+        font-size: 12px;
+        text-align: right;
+    }
+
+    .dump-count:empty {
+        display: none;
+    }
+
+    .dump-button {
+        all: unset;
+        box-sizing: border-box;
+        flex: none;
+        padding: 1px 8px;
+        border-radius: 4px;
+        color: var(--dump-text-soft);
+        font: 12px/1.5 system-ui, sans-serif;
+        cursor: pointer;
+    }
+
+    .dump-button:hover, .dump-button[aria-pressed=true] {
+        background: var(--dump-border);
+        color: var(--dump-text);
+    }
+
+    .dump-button:focus-visible {
+        outline: 2px solid var(--dump-name);
+        outline-offset: -2px;
+    }
+
+    .dump-icon {
+        width: 28px;
+        height: 28px;
+        padding: 6px;
+    }
+
+    .dump-icon::before {
+        content: "";
+        display: block;
+        width: 16px;
+        height: 16px;
+        background: currentColor;
+        mask: var(--dump-icon) center / contain no-repeat;
+    }
+
+    .dump-all {
+        --dump-icon: var(--dump-icon-all);
+    }
+
+    .dump-full {
+        --dump-icon: var(--dump-icon-full);
+    }
+
+    @media (hover: hover) {
+        .dump-copy {
+            opacity: 0;
+        }
+
+        .dump-header:hover > .dump-copy, .dump-copy:focus-visible {
+            opacity: 1;
+        }
+    }
+
+    /* Valores */
+    .dump-name {
+        color: var(--dump-name);
+        font-weight: 600;
+    }
+
+    .dump-modifier, .dump-info {
+        color: var(--dump-text-soft);
+        font-size: 12px;
+    }
+
+    [data-type=string] > .dump-header .dump-value {
+        color: var(--dump-string);
+    }
+
+    [data-type=string] > .dump-header .dump-value::before, [data-type=string] > .dump-header .dump-value::after {
+        content: '"';
+    }
+
+    [data-type=integer] > .dump-header .dump-value, [data-type=float] > .dump-header .dump-value {
+        color: var(--dump-number);
+    }
+
+    [data-type=boolean] > .dump-header .dump-value, [data-type=null] > .dump-header .dump-value {
+        color: var(--dump-constant);
+    }
+
+    [data-type=array] > .dump-header .dump-value, [data-type=object] > .dump-header .dump-value, [data-type=step] > .dump-header .dump-type {
+        color: var(--dump-class);
+    }
+
+    [data-type=source] > .dump-header .dump-value, [data-type=sensitive] > .dump-header .dump-value {
+        color: var(--dump-text-soft);
+    }
+
+    [data-type=sensitive] > .dump-header .dump-value::before, [data-type=exception] > .dump-header .dump-name::before {
+        content: "";
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        margin-right: 8px;
+        vertical-align: -3px;
+        background: currentColor;
+        mask: var(--dump-icon-lock) center / contain no-repeat;
+    }
+
+    [data-type=exception] > .dump-header .dump-name::before {
+        mask-image: var(--dump-icon-error);
+    }
+
+    [data-type=exception] > .dump-header .dump-name {
+        color: var(--dump-error);
+    }
+
+    .dump-node[data-type=exception] > .dump-header {
+        background: var(--dump-error-background);
+    }
+
+    a {
+        color: var(--dump-name);
+    }
+
+    .dump-link > a::before {
+        content: "";
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        margin: 0 6px 0 4px;
+        vertical-align: -2px;
+        background: currentColor;
+        mask: var(--dump-icon-link) center / contain no-repeat;
+    }
+
+    .dump-string, .dump-message, .dump-source {
+        margin: 4px 0;
+        border-radius: 6px;
+        background: var(--dump-background-soft);
+    }
+
+    .dump-string-text, .dump-message {
+        padding: 6px 10px;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+    }
+
+    .dump-string-text {
+        color: var(--dump-string);
+    }
+
+    .dump-string-tools {
+        display: flex;
+        gap: 4px;
+        padding: 4px 4px 0;
+    }
+
+    .dump-string iframe {
+        display: block;
+        width: 100%;
+        height: 300px;
+        border: 0;
+        border-radius: 4px;
+        background: #fff;
+        color-scheme: light;
+    }
+
+    .dump-footer {
+        padding: 6px 12px;
+        border-top: 1px solid var(--dump-border);
+        color: var(--dump-text-soft);
+        font-size: 12px;
+    }
+
+    /* Código fuente */
+
+    .dump-source {
+        padding: 6px 0;
+    }
+
+    .dump-source > .dump-code {
+        margin: 0;
+        padding: 0 10px;
+        border: 0;
+        overflow: auto;
+        background: none;
+        color: inherit;
+        font: inherit;
+    }
+
+    .dump-source .CodeMirror {
+        background: none;
+        color: var(--dump-text);
+        font: inherit;
+
+        .CodeMirror-gutters {
+            border: 0;
+            background: var(--dump-background-soft);
+        }
+
+        .CodeMirror-linenumber {
+            padding: 0 14px 0 10px;
+            color: var(--dump-text-soft);
+        }
+
+        .CodeMirror-lines pre.CodeMirror-line {
+            padding: 0 10px 0 0;
+            color: var(--dump-text);
+            font: inherit;
+            line-height: 1.5;
+        }
+
+        .highlighted {
+            background: var(--dump-error-background) !important;
+        }
+
+        .CodeMirror-gutter-background.highlighted {
+            box-shadow: inset 3px 0 var(--dump-error);
+        }
+
+        div.CodeMirror-selected {
+            background: light-dark(#cfe0f7, #35435c) !important;
+        }
+
+        .cm-keyword, .cm-atom {
+            color: var(--dump-constant);
+        }
+
+        .cm-string {
+            color: var(--dump-string);
+        }
+
+        .cm-number {
+            color: var(--dump-number);
+        }
+
+        .cm-builtin {
+            color: var(--dump-class);
+        }
+
+        .cm-variable-2 {
+            color: var(--dump-name);
+        }
+
+        .cm-comment, .cm-meta {
+            color: var(--dump-text-soft);
+        }
+
+        .cm-def, .cm-variable, .cm-variable-3 {
+            color: var(--dump-text);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .dump-label::before {
+            transition: none !important;
+        }
+    }
 }
 
 .dump *, .dump-dialog {
     box-sizing: border-box;
 }
 
-.dump [hidden] {
-    display: none !important;
-}
-
-.dump :focus-visible {
-    outline: 2px solid var(--dump-name);
-    outline-offset: -2px;
-}
-
-/* Árbol */
-.dump ul.dump-node {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.dump ul.dump-node > li {
-    display: block;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.dump .dump-content {
-    display: none;
-}
-
-.dump .dump-content .dump-content {
-    margin-left: 9px;
-    padding-left: 10px;
-    border-left: 1px solid var(--dump-border);
-}
-
-.dump .dump-firstnode > li > .dump-content > .dump-node {
-    padding: 6px;
-}
-
-/* Filas. dump.js mete su contenido en .dump-label, para que los botones queden fuera de la zona que abre el nodo */
-.dump .dump-header {
-    display: flex;
-    align-items: center;
-    min-height: 26px;
-    padding-right: 4px;
-    border-radius: 4px;
-}
-
-.dump .dump-header:hover {
-    background: var(--dump-background-soft);
-}
-
-.dump .dump-label {
-    flex: 1;
-    min-width: 0;
-    padding: 3px 4px 3px 22px;
-    border-radius: 4px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    position: relative;
-}
-
-.dump .dump-item > .dump-label {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-}
-
-.dump .dump-label > span {
-    display: inline;
-}
-
-.dump .dump-item > .dump-label > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.dump .dump-item > .dump-label > .dump-name {
-    flex-shrink: 0;
-    max-width: 60%;
-}
-
-.dump .dump-item > .dump-label > .dump-modifier {
-    flex-shrink: 0;
-}
-
-.dump .dump-item > .dump-label > .dump-info {
-    flex-shrink: 20;
-}
-
-.dump .dump-collapsed > .dump-label {
-    cursor: pointer;
-}
-
-.dump .dump-collapsed > .dump-label::before {
-    content: "";
-    position: absolute;
-    left: 4px;
-    top: calc(50% - 6px);
-    width: 12px;
-    height: 12px;
-    background: var(--dump-text-soft);
-    -webkit-mask: var(--dump-icon-arrow) center / contain no-repeat;
-    mask: var(--dump-icon-arrow) center / contain no-repeat;
-    transition: transform .2s ease-in-out;
-}
-
-.dump .dump-expanded > .dump-label::before {
-    transform: rotate(90deg);
-}
-
-/* Fila principal, con las herramientas */
-.dump .dump-firstnode > li > .dump-header {
-    position: sticky;
-    top: 0;
-    z-index: 10; /* Por encima de las capas de CodeMirror */
-    flex-wrap: wrap; /* Si el dump es estrecho, la búsqueda pasa a otra línea */
-    gap: 4px;
-    min-height: 36px;
-    padding: 4px 6px;
-    border-radius: 0;
-    background: var(--dump-background-soft);
-}
-
-.dump .dump-firstnode > li > .dump-header:not(:first-child),
-.dump .dump-firstnode > li > .dump-expanded + .dump-content {
-    border-top: 1px solid var(--dump-border);
-}
-
-.dump .dump-firstnode > li > .dump-header:has(> .dump-search) > .dump-label {
-    flex: 999 1 260px;
-}
-
-.dump .dump-firstnode > li > .dump-header:has(> .dump-search) > .dump-copy { /* Encima del final del título, para no ocupar sitio junto a la búsqueda */
-    margin-left: -49px;
-    z-index: 1;
-    background: inherit;
-}
-
-.dump .dump-search {
-    flex: 1 1 140px;
-    max-width: 100%;
-    width: 140px;
-    min-width: 60px;
-    height: 28px;
-    margin: 0;
-    padding: 0 8px;
-    border: 1px solid var(--dump-border);
-    border-radius: 6px;
-    background: var(--dump-background);
-    box-shadow: none;
-    color: var(--dump-text);
-    font: 12px system-ui, sans-serif;
-}
-
-.dump .dump-count {
-    min-width: 2ch;
-    color: var(--dump-text-soft);
-    font-size: 12px;
-    text-align: right;
-}
-
-.dump .dump-count:empty {
-    display: none;
-}
-
-.dump .dump-button {
-    all: unset;
-    box-sizing: border-box;
-    flex: none;
-    padding: 1px 8px;
-    border-radius: 4px;
-    color: var(--dump-text-soft);
-    font: 12px/1.5 system-ui, sans-serif;
-    cursor: pointer;
-}
-
-.dump .dump-button:hover, .dump .dump-button[aria-pressed=true] {
-    background: var(--dump-border);
-    color: var(--dump-text);
-}
-
-.dump .dump-button:focus-visible {
-    outline: 2px solid var(--dump-name);
-    outline-offset: -2px;
-}
-
-.dump .dump-icon {
-    width: 28px;
-    height: 28px;
-    padding: 6px;
-}
-
-.dump .dump-icon::before {
-    content: "";
-    display: block;
-    width: 16px;
-    height: 16px;
-    background: currentColor;
-    -webkit-mask: var(--dump-icon) center / contain no-repeat;
-    mask: var(--dump-icon) center / contain no-repeat;
-}
-
-.dump .dump-all {
-    --dump-icon: var(--dump-icon-all);
-}
-
-.dump .dump-full {
-    --dump-icon: var(--dump-icon-full);
-}
-
-.dump.overlay .dump-full {
-    --dump-icon: var(--dump-icon-close);
-}
-
-@media (hover: hover) {
-    .dump .dump-copy {
-        opacity: 0;
-    }
-
-    .dump .dump-header:hover > .dump-copy, .dump .dump-copy:focus-visible {
-        opacity: 1;
-    }
-}
-
-/* Valores */
-.dump .dump-name {
-    color: var(--dump-name);
-    font-weight: 600;
-}
-
-.dump .dump-modifier, .dump .dump-info {
-    color: var(--dump-text-soft);
-    font-size: 12px;
-}
-
-.dump .string > .dump-label > .dump-value {
-    color: var(--dump-string);
-}
-
-.dump .string > .dump-label > .dump-value::before, .dump .string > .dump-label > .dump-value::after {
-    content: '"';
-}
-
-.dump .integer > .dump-label > .dump-value, .dump .float > .dump-label > .dump-value {
-    color: var(--dump-number);
-}
-
-.dump .boolean > .dump-label > .dump-value, .dump .null > .dump-label > .dump-value {
-    color: var(--dump-constant);
-}
-
-.dump .array > .dump-label > .dump-value, .dump .object > .dump-label > .dump-value, .dump .step > .dump-label > .dump-type {
-    color: var(--dump-class);
-}
-
-.dump .source > .dump-label > .dump-value, .dump .sensitive > .dump-label > .dump-value {
-    color: var(--dump-text-soft);
-}
-
-.dump .sensitive > .dump-label > .dump-value::before, .dump .exception > .dump-label > .dump-name::before {
-    content: "";
-    display: inline-block;
-    width: 16px;
-    height: 16px;
-    margin-right: 8px;
-    vertical-align: -3px;
-    background: currentColor;
-    -webkit-mask: var(--dump-icon-lock) center / contain no-repeat;
-    mask: var(--dump-icon-lock) center / contain no-repeat;
-}
-
-.dump .exception > .dump-label > .dump-name::before {
-    -webkit-mask-image: var(--dump-icon-error);
-    mask-image: var(--dump-icon-error);
-}
-
-.dump .exception > .dump-label > .dump-name {
-    color: var(--dump-error);
-}
-
-.dump .dump-header.exception, .dump .dump-firstnode > li > .dump-header.exception {
-    background: var(--dump-error-background);
-}
-
-.dump a {
-    color: var(--dump-name);
-}
-
-.dump a[target=_blank]::before {
-    content: "";
-    display: inline-block;
-    width: 14px;
-    height: 14px;
-    margin: 0 6px 0 4px;
-    vertical-align: -2px;
-    background: currentColor;
-    -webkit-mask: var(--dump-icon-link) center / contain no-repeat;
-    mask: var(--dump-icon-link) center / contain no-repeat;
-}
-
-.dump .dump-string, .dump .dump-exception, .dump .dump-source {
-    margin: 4px 0;
-    border-radius: 6px;
-    background: var(--dump-background-soft);
-}
-
-.dump .dump-string-text, .dump .dump-exception {
-    padding: 6px 10px;
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-}
-
-.dump .dump-string-text {
-    color: var(--dump-string);
-}
-
-.dump .dump-string-tools {
-    display: flex;
-    gap: 4px;
-    padding: 4px 4px 0;
-}
-
-.dump .dump-string iframe {
-    display: block;
-    width: 100%;
-    height: 300px;
-    border: 0;
-    border-radius: 4px;
-    background: #fff;
-    color-scheme: light;
-}
-
-.dump .dump-footer {
-    padding: 6px 12px;
-    border-top: 1px solid var(--dump-border);
-    color: var(--dump-text-soft);
-    font-size: 12px;
-}
-
 ::highlight(dump-search) {
     background-color: rgba(255, 190, 0, .45);
-}
-
-/* Código fuente */
-
-.dump .dump-source {
-    padding: 6px 0;
-}
-
-.dump .dump-source pre.dump-code {
-    margin: 0;
-    padding: 0 10px;
-    border: 0;
-    overflow: auto;
-    background: none;
-    color: inherit;
-    font: inherit;
-}
-
-.dump .dump-source .CodeMirror {
-    background: none;
-    color: var(--dump-text);
-    font: inherit;
-}
-
-.dump .dump-source .CodeMirror .CodeMirror-gutters {
-    border: 0;
-    background: var(--dump-background-soft);
-}
-
-.dump .dump-source .CodeMirror .CodeMirror-linenumber {
-    padding: 0 14px 0 10px;
-    color: var(--dump-text-soft);
-}
-
-.dump .dump-source .CodeMirror .CodeMirror-lines pre.CodeMirror-line {
-    padding: 0 10px 0 0;
-    color: var(--dump-text);
-    font: inherit;
-    line-height: 1.5;
-}
-
-.dump .dump-source .CodeMirror .highlighted {
-    background: var(--dump-error-background) !important;
-}
-
-.dump .dump-source .CodeMirror .CodeMirror-gutter-background.highlighted {
-    box-shadow: inset 3px 0 var(--dump-error);
-}
-
-.dump .dump-source .CodeMirror div.CodeMirror-selected {
-    background: light-dark(#cfe0f7, #35435c) !important;
-}
-
-.dump .dump-source .CodeMirror .cm-keyword, .dump .dump-source .CodeMirror .cm-atom {
-    color: var(--dump-constant);
-}
-
-.dump .dump-source .CodeMirror .cm-string {
-    color: var(--dump-string);
-}
-
-.dump .dump-source .CodeMirror .cm-number {
-    color: var(--dump-number);
-}
-
-.dump .dump-source .CodeMirror .cm-builtin {
-    color: var(--dump-class);
-}
-
-.dump .dump-source .CodeMirror .cm-variable-2 {
-    color: var(--dump-name);
-}
-
-.dump .dump-source .CodeMirror .cm-comment, .dump .dump-source .CodeMirror .cm-meta {
-    color: var(--dump-text-soft);
-}
-
-.dump .dump-source .CodeMirror .cm-def, .dump .dump-source .CodeMirror .cm-variable, .dump .dump-source .CodeMirror .cm-variable-3 {
-    color: var(--dump-text);
 }
 
 /* Vista completa. El diálogo ocupa toda la ventana: es el fondo y tiene el scroll cuando el dump es largo */
@@ -484,17 +483,15 @@
     background: none;
 }
 
-.dump.overlay {
+.dump-dialog > .dump {
     margin: 0;
     box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
-}
 
-.dump.overlay .dump-firstnode > li > .dump-header {
-    top: -6vh; /* Compensa el margen del diálogo */
-}
+    .dump-full {
+        --dump-icon: var(--dump-icon-close);
+    }
 
-@media (prefers-reduced-motion: reduce) {
-    .dump .dump-label::before {
-        transition: none !important;
+    > .dump-list > .dump-node > .dump-header {
+        top: -6vh; /* Compensa el margen del diálogo */
     }
 }

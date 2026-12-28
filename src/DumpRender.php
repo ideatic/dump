@@ -10,6 +10,9 @@ class DumpRender
     /** Text shown instead of a sensitive value */
     private const string SENSITIVE_MASK = '##Sensitive##';
 
+    /** Shown instead of the content of a value that is too deep or already rendered */
+    private const string RECURSION_MARK = '∞';
+
     private array $_recursionObjects = [];
 
     /** @var array<class-string, array<string, true>> Sensitive property names, by class */
@@ -84,7 +87,7 @@ class DumpRender
             $result[] = self::assetsLoader('init_dump(".dump",{static_url:"' . $this->assetsURL . '"})', $this->assetsURL);
 
             // Body
-            $result[] = '<ul class="dump-node dump-firstnode"><li>' . implode('', $inner) . '</li></ul>';
+            $result[] = '<ul class="dump-list">' . implode('', $inner) . '</ul>';
 
             // Footer
             if ($step && $showCaller) {
@@ -143,19 +146,25 @@ class DumpRender
             !$isHTML => '',
             // URL. Otros esquemas no se enlazan, porque javascript:// ejecutaría código
             preg_match('#^(https?|ftp):\/\/([\w@][\w.:@]+)\/?[\w\.?=%&=\-@/$,]*$#i', $data) === 1
-                => self::htmlElement('a', ['href' => $data, 'target' => '_blank'], htmlspecialchars($data)),
+                => self::_renderLink($data, $data),
             // Email
             preg_match('#^([a-zA-Z0-9_\-\.]+)@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.)|(([a-zA-Z0-9\-]+\.)+))([a-zA-Z]{2,4}|[0-9]{1,3})$#', $data) === 1
-                => self::htmlElement('a', ['href' => "mailto:{$data}", 'target' => '_blank'], htmlspecialchars($data)),
+                => self::_renderLink("mailto:{$data}", $data),
             // Only expand if is a long text or HTML code. Las llaves se protegen por las plantillas Angular y Twig
             $length > 15 || str_contains($data, '<')
-                => self::htmlElement('div', ['class' => 'dump-string'], str_replace(['{', '}'], ['&#123;', '&#125;'], htmlspecialchars($data))),
+                => self::htmlElement('li', ['class' => 'dump-string'], str_replace(['{', '}'], ['&#123;', '&#125;'], htmlspecialchars($data))),
             default => '',
         };
 
         $value = $isHTML && $length > 100 ? substr($data, 0, 100) . '...' : $data;
 
         return $this->_renderItem($name, 'String', $value, $level, $metadata, $length . ($isHTML ? ' chars' : ' characters'), $children);
+    }
+
+    private static function _renderLink(string $url, string $text): string
+    {
+        $link = self::htmlElement('a', ['href' => $url, 'target' => '_blank'], htmlspecialchars($text));
+        return self::htmlElement('li', ['class' => 'dump-link'], $link);
     }
 
     private function _renderItem(
@@ -166,10 +175,10 @@ class DumpRender
             ?string $metadata = null,
             string $extraInfo = '',
             mixed $children = null,
-            ?string $class = null,
+            ?string $dataType = null,
     ): string {
         if ($this->format == 'html') {
-            return $this->_renderItemHTML($name, $type, $value, $metadata, $extraInfo, $children, $class);
+            return $this->_renderItemHTML($name, $type, $value, $metadata, $extraInfo, $children, $dataType);
         }
 
         // Variable info
@@ -269,7 +278,7 @@ class DumpRender
     }
 
     /**
-     * @param string|list<string>|null $children
+     * @param string|list<string>|null $children Elementos <li> ya generados, o RECURSION_MARK
      */
     private function _renderItemHTML(
             string $name,
@@ -278,9 +287,9 @@ class DumpRender
             ?string $metadata,
             string $extraInfo,
             string|array|null $children,
-            ?string $class,
+            ?string $dataType,
     ): string {
-        $class ??= ctype_alpha($type) ? strtolower($type) : '';
+        $dataType ??= ctype_alpha($type) ? strtolower($type) : '';
 
         // El color ya indica el tipo de estos valores: su nombre solo se muestra al pasar el ratón
         $isKnownType = in_array($type, ['Array', 'Object', 'String', 'Integer', 'Float', 'Boolean', 'NULL', 'Sensitive'], true);
@@ -313,18 +322,18 @@ class DumpRender
             $label[] = self::htmlElement('span', ['class' => 'dump-info'], htmlspecialchars($extraInfo));
         }
 
-        $attributes = ['class' => ['dump-header', 'dump-item', $class, empty($children) ? '' : 'dump-collapsed']];
+        $attributes = ['class' => 'dump-header'];
         if ($isKnownType && $this->showTypes && $this->showExtraInfo) {
             $attributes['title'] = $metadata ? "{$metadata}, {$type}" : $type;
         }
-        $result = self::htmlElement('div', $attributes, implode(' ', $label));
+        $content = self::htmlElement('div', $attributes, self::htmlElement('div', ['class' => 'dump-label'], implode(' ', $label)));
 
         if (!empty($children)) {
-            $items = '<li>' . implode('</li><li>', (array)$children) . '</li>';
-            $result .= "<div class=\"dump-content {$class}\"><ul class=\"dump-node\">{$items}</ul></div>";
+            $items = $children === self::RECURSION_MARK ? "<li>{$children}</li>" : implode('', (array)$children);
+            $content .= self::htmlElement('ul', ['class' => 'dump-list'], $items);
         }
 
-        return $result;
+        return self::htmlElement('li', ['class' => 'dump-node', 'data-type' => $dataType ?: false], $content);
     }
 
     private function _renderException(string $name, Throwable $exception, int $level = 0): string
@@ -338,7 +347,7 @@ class DumpRender
         if ($this->format == 'html') {
             // El mensaje ya está en la cabecera: solo se repite si ahí no se puede leer entero
             if (strlen($message) > 80 || str_contains($message, "\n") || strip_tags($message) !== $message) {
-                $children[] = self::htmlElement('div', ['class' => 'dump-exception'], htmlspecialchars($message));
+                $children[] = self::htmlElement('li', ['class' => 'dump-message'], htmlspecialchars($message));
             }
 
             // Source code
@@ -391,7 +400,7 @@ class DumpRender
                 $traceChildren[] = $this->_renderItem((string)$stepIndex, $step['function'], '', $level, '', $info, $stepChildren, 'step');
             }
 
-            $children[] = $this->_renderItem('Trace', '', '', $level, '', count($trace) . ' steps', $traceChildren, 'trace');
+            $children[] = $this->_renderItem('Trace', '', '', $level, '', count($trace) . ' steps', $traceChildren);
         }
 
         // En el primer nivel no hay nombre de variable: se muestra la clase en su lugar
@@ -435,7 +444,7 @@ class DumpRender
                 return ($name ? "{$name}: " : '') . '[' . str_replace(["\n", "\t"], '', implode(', ', $children)) . ']';
             }
         } else {
-            $children = '∞';
+            $children = self::RECURSION_MARK;
         }
 
         // Render item
@@ -495,7 +504,7 @@ class DumpRender
             $propertiesCount = count($children);
             $this->_recursionObjects[] = $data;
         } else {
-            $children = '∞';
+            $children = self::RECURSION_MARK;
         }
 
         // Render item
@@ -562,7 +571,7 @@ class DumpRender
                 $level,
                 '',
                 '',
-                self::htmlElement('div', ['class' => 'dump-source'], $value),
+                self::htmlElement('li', ['class' => 'dump-source'], $value),
                 'source',
         );
     }
@@ -639,11 +648,7 @@ class DumpRender
             })();
         </script>
         <noscript>
-            <style>@import url("<?= $staticURL ?>/dump.css");
-
-                .dump-firstnode > li > .dump-content {
-                    display: block;
-                }</style>
+            <link rel="stylesheet" href="<?= $staticURL ?>/dump.css">
         </noscript>
         <?php
 
