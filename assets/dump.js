@@ -1,255 +1,309 @@
 var init_dump;
 
-(function ($) {
+(function () {
     "use strict";
 
-    //Double click plugin
-    $.fn.single_double_click = function (single_click_callback, double_click_callback, timeout) {
-        return this.each(function () {
-            var clicks = 0,
-                self = this;
-            var isIE = (function () {
-                var div = document.createElement('div');
-                div.innerHTML = '<!--[if IE]><i></i><![endif]-->';
-                return (div.getElementsByTagName('i').length === 1);
-            });
-            if (isIE()) { // ie triggers dblclick instead of click if they are fast
-                $(this).bind("dblclick", function (event) {
-                    clicks = 2;
-                    double_click_callback.call(self, event);
-                });
-                $(this).bind("click", function (event) {
-                    setTimeout(function () {
-                        if (clicks != 2) {
-                            single_click_callback.call(self, event);
-                        }
-                        clicks = 0;
-                    }, timeout || 300);
-                });
-            } else {
-                $(this).bind("click", function (event) {
-                    clicks++;
-                    if (clicks == 1) {
-                        setTimeout(function () {
-                            if (clicks == 1) {
-                                single_click_callback.call(self, event);
-                            } else {
-                                double_click_callback.call(self, event);
-                            }
-                            clicks = 0;
-                        }, timeout || 300);
-                    }
-                });
-            }
-        });
+    //Nombres de lenguaje que en CodeMirror 5 han pasado a ser variantes de otro modo
+    var language_modes = {
+        php: 'text/x-php',
+        mysql: 'text/x-mysql',
+        plsql: 'text/x-plsql',
+        less: 'text/x-less',
+        ocaml: 'text/x-ocaml',
+        changes: 'rpm-changes',
+        spec: 'rpm-spec'
     };
 
-    //Dump
-    init_dump = function (element, settings) {
-        return $(function () {
-            return $(element).each(function () {
-                initialize($(this), settings);
-            });
-        });
+    var codemirror_loading; //Promesa de carga de CodeMirror, compartida por todos los dumps
 
-
-    };
-
-    var initialize = function ($dump, settings) {
-        if (!$dump.data('dump-settings')) {
-            $dump.data('dump-settings', settings);
-
-            //Set mechanism of expansion and contraction of nodes through mouse clicks
-            init_toggles($dump, settings);
-
-            //Init overlay
-            init_overlay($dump, settings);
-
-            //Add dynamic HTML viewer for text strings
-            init_string_viewer($dump, settings);
-
-            //Load code viewer
-            init_source_code_viewer($dump, settings);
-        }
-    }
-
-
-    function init_toggles($dump, settings) {
-        $dump.find('.dump-collapsed').single_double_click(function () { //Click, alternar solo el nodo actual
-            toggle_element(this, null, 'fast', false);
-        }, function () { //Doble click, alternar todos los nodos hijo
-            toggle_element(this, null, 'fast', true);
-        }, 200);
-    }
-
-    function toggle_element(element, show, speed, apply_children) {
-        var $element = $(element);
-        var $dump = $element.closest('.dump');
-
-        if ($element.hasClass('dump-collapsed') == false)
-            $element = $element.find('.dump-collapsed:first');
-
-        var content = $element.next('.dump-content');
-        show = show == null ? !$(content).is(':visible') : show; //Si está oculto, mostrar
-        $element.toggleClass('dump-expanded', show);
-
-        if (!show) { //Primero ocultar el actual y luego los hijos
-            $(content).hide(speed);
-        }
-        if (apply_children) {
-            $(content).find('.dump-collapsed').each(function () {
-                toggle_element(this, show, '', false);
-            });
-        }
-        if (show) { //Primero expandir los hijos y luego el actual
-            $(content).show(speed, function () {
-                //Fix CodeMirror error, not working properly when the element is hidden
-                $(this).find('.CodeMirror').each(function () {
-                    this.editor.refresh();
-                });
-            });
-            init_source_code_viewer($dump, $dump.data('dump-settings')); //Update codemirror on new source elements
-        }
-    }
-
-    function init_overlay($dump, settings) {
-        //Añadir botón para mostrar los datos superpuestos al resto de elementos
-        $('<div class="dump-expand" />').click(function () {
-            //Crear capa de superposición a todo el body (tipo 'fancybox')
-            var overlay = $('<div id="dump-overlay" />').hide().appendTo("body");
-            $(document).resize(
-                function () {
-                    $(overlay).height($(document).height());
-                }).trigger('resize');
-
-            //Insertar señuelo con el mismo tamaño que el elemento original
-            var dummy = $('<div>').addClass('dump').width($dump.width()).height($dump.height());
-            $dump.before(dummy);
-
-            //Close button
-            var close_button = $('<div>').addClass('dump-close').appendTo($dump);
-
-            $(close_button).add(overlay).click(function () {
-                $dump.fadeOut('fast', function () {
-                    $(overlay).fadeOut('fast', function () {
-                        $(overlay).remove();
-                    });
-                    $(close_button).remove();
-                    $(dummy).replaceWith($dump);
-                    $dump.removeClass('overlay').css('top', '').show();
-
-                    //contract dump
-                    toggle_element($dump, false, '', true);
-                });
-            });
-
-            //Show overlay
-            $dump.addClass('overlay').css('top', $(window).scrollTop() + 125).appendTo('body');
-            toggle_element($dump, true, '', false); //Expandir nodo
-
-            $(overlay).fadeTo('fast', 0.7);
-            $dump.fadeTo('fast', 1);
-        }).appendTo($dump);
-    }
-
-    function init_string_viewer($dump, settings) {
-        $dump.find('.dump-string').each(function () {
-            $(this).html('<div class="dump-string-tools"><span class="dump-string-format-plain dump-selected">PLAIN</span> <span class="dump-string-format-html">HTML</span></div><div class="dump-string-text">' + $(this).html() + '</div>');
-        });
-        $dump.find('.dump-string-format-plain,.dump-string-format-html').click(function () {
-            if ($(this).hasClass('dump-selected'))
-                return;
-
-            //   $(this).parents('.dump-string-tools').children().removeClass('dump-selected');
-            $(this).siblings().removeClass('dump-selected');
-            $(this).addClass('dump-selected');
-
-            var textDiv = $(this).closest('.dump-string').find('.dump-string-text');
-            if ($(this).hasClass('dump-string-format-plain')) { //Mostrar texto plano
-                $(textDiv).text($(textDiv).data('text'));
-            } else { //Mostrar HTML
-                var text = $(textDiv).text();
-                $(textDiv).data('text', text).html('');
-                $('<iframe style="background:#fff" />').load(
-                    function () {
-                        $(this).contents().get(0).write(text);
-                    }).appendTo(textDiv);
-            }
-        });
-    }
-
-    function init_source_code_viewer($dump, settings) {
-        var $code = $dump.find('.dump-code:visible').add($dump.filter('.dump-code'));
-
-        if ($code.length <= 0)
-            return;
-
-        var highlight_code = function () {
-            $code.each(function () {
-                var $code_element = $(this);
-
-                var first_line = parseInt($code_element.data('from') || 1);
-
-                var settings = {
-                    value: $code_element.text(),
-                    mode: $code_element.data('language') == "php" ? "text/x-php" : $code_element.data('language'),
-                    theme: $code_element.data('theme') || "graynight",
-                    lineNumbers: true,
-                    matchBrackets: true,
-                    readOnly: !$code_element.data('editable'),
-                    firstLineNumber: first_line
-                };
-
-                var wrapper;
-                if ($code_element.data('editable')) {
-                    wrapper = $code_element.get(0);
-                    var editor = CodeMirror.fromTextArea(wrapper, settings);
-
-                } else {
-                    var editor = CodeMirror(function (w) {
-                        wrapper = w;
-                        $code_element.replaceWith(w);
-                    }, settings);
-                }
-
-                if ($code_element.data('highlight')) {
-                    editor.setLineClass($code_element.data('highlight') - first_line, "highlighted");
-                }
-
-
-                wrapper.editor = editor;//Used for direct access from DOM element
+    /**
+     * @param {string|Element|ArrayLike<Element>} elements Selector, elemento o lista de elementos
+     * @param {{static_url: string}} settings
+     */
+    init_dump = function (elements, settings) {
+        var run = function () {
+            var list = typeof elements === 'string' ? document.querySelectorAll(elements) :
+                (elements instanceof Element ? [elements] : elements);
+            Array.from(list).forEach(function (element) {
+                initialize(element, settings);
             });
         };
 
-        //Load Codemirror
-        if (typeof CodeMirror !== 'function') {
-            $(document).on('codemirror_loaded', highlight_code);
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', run);
+        } else {
+            run();
+        }
+    };
 
-            if (window.loading_codemirror)
-                return;
-            window.loading_codemirror = true;
-            $([
-                settings.static_url + "/CodeMirror/codemirror.css",
-                settings.static_url + "/CodeMirror/theme/graynight.css"
-            ]).each(function () {
-                $("<link/>", {
-                    rel: "stylesheet",
-                    type: "text/css",
-                    href: this
-                }).appendTo("head");
+    function initialize(dump, settings) {
+        if (dump.dump_settings) {
+            return;
+        }
+        dump.dump_settings = settings;
+
+        if (dump.classList.contains('dump')) {
+            //Set mechanism of expansion and contraction of nodes through mouse clicks
+            init_toggles(dump);
+
+            //Init overlay
+            init_overlay(dump);
+
+            //Add dynamic HTML viewer for text strings
+            init_string_viewer(dump);
+        }
+
+        //Load code viewer
+        init_source_code_viewer(dump);
+    }
+
+    function create_element(class_name) {
+        var element = document.createElement('div');
+        element.className = class_name;
+        return element;
+    }
+
+    function is_visible(element) {
+        return element.getClientRects().length > 0;
+    }
+
+    function fade_in(element, opacity) {
+        element.style.opacity = opacity;
+        element.animate([{opacity: 0}, {opacity: opacity}], 200);
+    }
+
+    function on_single_double_click(element, single_click_callback, double_click_callback, timeout) {
+        var clicks = 0;
+        element.addEventListener('click', function () {
+            clicks++;
+            if (clicks === 1) {
+                setTimeout(function () {
+                    if (clicks === 1) {
+                        single_click_callback();
+                    } else {
+                        double_click_callback();
+                    }
+                    clicks = 0;
+                }, timeout);
+            }
+        });
+    }
+
+    function init_toggles(dump) {
+        dump.querySelectorAll('.dump-collapsed').forEach(function (header) {
+            on_single_double_click(header, function () { //Click, alternar solo el nodo actual
+                toggle_element(header, null, false);
+            }, function () { //Doble click, alternar todos los nodos hijo
+                toggle_element(header, null, true);
+            }, 200);
+        });
+    }
+
+    function toggle_element(header, show, apply_children) {
+        var content = header.nextElementSibling;
+        if (!content || !content.classList.contains('dump-content')) {
+            return;
+        }
+
+        show = show === null ? !is_visible(content) : show; //Si está oculto, mostrar
+        header.classList.toggle('dump-expanded', show);
+        content.style.display = show ? 'block' : 'none';
+
+        if (apply_children) {
+            content.querySelectorAll('.dump-collapsed').forEach(function (child) {
+                toggle_element(child, show, false);
             });
+        }
 
-            $.ajax({
-                dataType: "script",
-                cache: true,
-                url: settings.static_url + "/CodeMirror/codemirror.min.js",
-                success: function () {
-                    $(document).trigger('codemirror_loaded');
+        if (show) {
+            fade_in(content, 1);
+
+            //Fix CodeMirror error, not working properly when the element is hidden
+            content.querySelectorAll('.CodeMirror').forEach(function (wrapper) {
+                if (wrapper.editor) {
+                    wrapper.editor.refresh();
                 }
             });
-        } else {
-            highlight_code();
+
+            init_source_code_viewer(header.closest('.dump')); //Update codemirror on new source elements
         }
     }
 
-})(jQuery);
+    function init_overlay(dump) {
+        //Añadir botón para mostrar los datos superpuestos al resto de elementos
+        var expand_button = create_element('dump-expand');
+        dump.append(expand_button);
+
+        expand_button.addEventListener('click', function () {
+            var first_header = dump.querySelector('.dump-collapsed');
+
+            //Crear capa de superposición a todo el body (tipo 'fancybox')
+            var overlay = create_element('');
+            overlay.id = 'dump-overlay';
+            overlay.style.display = 'block';
+            document.body.append(overlay);
+
+            var resize_overlay = function () {
+                overlay.style.height = document.documentElement.scrollHeight + 'px';
+            };
+            window.addEventListener('resize', resize_overlay);
+
+            //Insertar señuelo con el mismo tamaño que el elemento original
+            var dummy = create_element('dump');
+            var style = getComputedStyle(dump);
+            dummy.style.width = style.width;
+            dummy.style.height = style.height;
+            dump.before(dummy);
+
+            //Close button
+            var close_button = create_element('dump-close');
+            dump.append(close_button);
+
+            var close = function () {
+                window.removeEventListener('resize', resize_overlay);
+                overlay.remove();
+                close_button.remove();
+                dummy.replaceWith(dump);
+                dump.classList.remove('overlay');
+                dump.style.top = '';
+                dump.style.opacity = '';
+
+                //contract dump
+                if (first_header) {
+                    toggle_element(first_header, false, true);
+                }
+            };
+            close_button.addEventListener('click', close);
+            overlay.addEventListener('click', close);
+
+            //Show overlay
+            dump.classList.add('overlay');
+            dump.style.top = (window.scrollY + 125) + 'px';
+            document.body.append(dump);
+            if (first_header) {
+                toggle_element(first_header, true, false); //Expandir nodo
+            }
+            resize_overlay();
+
+            fade_in(overlay, 0.7);
+            fade_in(dump, 1);
+        });
+    }
+
+    function init_string_viewer(dump) {
+        dump.querySelectorAll('.dump-string').forEach(function (viewer) {
+            var text = viewer.textContent;
+
+            var tools = create_element('dump-string-tools');
+            tools.innerHTML = '<span class="dump-string-format-plain dump-selected">PLAIN</span> <span class="dump-string-format-html">HTML</span>';
+            var text_div = create_element('dump-string-text');
+            text_div.textContent = text;
+            viewer.replaceChildren(tools, text_div);
+
+            var plain_button = tools.firstElementChild;
+            var html_button = tools.lastElementChild;
+            var select = function (as_html) {
+                plain_button.classList.toggle('dump-selected', !as_html);
+                html_button.classList.toggle('dump-selected', as_html);
+
+                if (as_html) { //Mostrar HTML
+                    var iframe = document.createElement('iframe');
+                    iframe.style.background = '#fff';
+                    iframe.srcdoc = text;
+                    text_div.replaceChildren(iframe);
+                } else { //Mostrar texto plano
+                    text_div.textContent = text;
+                }
+            };
+            plain_button.addEventListener('click', function () {
+                select(false);
+            });
+            html_button.addEventListener('click', function () {
+                select(true);
+            });
+        });
+    }
+
+    function init_source_code_viewer(dump) {
+        var find_code = function () {
+            var elements = Array.from(dump.querySelectorAll('.dump-code'));
+            if (dump.matches('.dump-code') && dump.isConnected) {
+                elements.push(dump);
+            }
+            return elements.filter(is_visible);
+        };
+
+        if (find_code().length === 0) {
+            return;
+        }
+
+        load_codemirror(dump.dump_settings.static_url).then(function () {
+            //Se buscan de nuevo, porque otro clic puede haberlos convertido durante la carga
+            find_code().forEach(highlight_code);
+        });
+    }
+
+    function load_codemirror(static_url) {
+        if (typeof CodeMirror === 'function') {
+            return Promise.resolve();
+        }
+
+        codemirror_loading = codemirror_loading || new Promise(function (resolve, reject) {
+            ['/CodeMirror/codemirror.css', '/CodeMirror/theme/graynight.css'].forEach(function (path) {
+                var link = document.createElement('link');
+                link.rel = 'stylesheet';
+                link.href = static_url + path;
+                document.head.append(link);
+            });
+
+            var script = document.createElement('script');
+            script.src = static_url + '/CodeMirror/codemirror.min.js';
+            script.onload = resolve;
+            script.onerror = function () {
+                reject(new Error('Unable to load ' + script.src));
+            };
+            document.head.append(script);
+        });
+
+        return codemirror_loading;
+    }
+
+    function highlight_code(element) {
+        var data = element.dataset;
+        var first_line = parseInt(data.from || 1, 10);
+
+        var options = {
+            value: element.textContent,
+            mode: language_modes[data.language] || data.language,
+            theme: data.theme || 'graynight',
+            lineNumbers: true,
+            matchBrackets: true,
+            readOnly: !data.editable,
+            firstLineNumber: first_line,
+            viewportMargin: Infinity //Renderizar todas las líneas, ya que la altura es automática
+        };
+
+        var wrapper = element;
+        var editor;
+        if (data.editable) {
+            editor = CodeMirror.fromTextArea(element, options);
+        } else {
+            editor = CodeMirror(function (w) {
+                wrapper = w;
+                element.replaceWith(w);
+            }, options);
+        }
+
+        if (data.highlight) {
+            var line = data.highlight - first_line;
+            if (editor.addLineClass) {
+                editor.addLineClass(line, 'background', 'highlighted');
+            } else { //La página ya tenía cargado CodeMirror 2
+                editor.setLineClass(line, 'highlighted');
+            }
+        }
+
+        wrapper.editor = editor; //Used for direct access from DOM element
+    }
+
+})();

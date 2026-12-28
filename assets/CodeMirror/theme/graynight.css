@@ -1,21 +1,21 @@
 /* Loosely based on the SyntaxHighlighter Fade to Grey theme (http://alexgorbatchev.com/SyntaxHighlighter/manual/themes/fadetogrey.html) */
 
-.cm-s-graynight {
+.cm-s-graynight.CodeMirror {
     background: #121212;
     color: #f8f8f8;
     font-family: "Consolas", "Bitstream Vera Sans Mono", "Courier New", Courier, monospace;
 }
 
-.cm-s-graynight span.CodeMirror-selected {
-    background: #a8f !important;
+.cm-s-graynight div.CodeMirror-selected {
+    background: #4b3a73 !important;
 }
 
-.cm-s-graynight .CodeMirror-gutter {
+.cm-s-graynight .CodeMirror-gutters {
     background: #121212;
     border-right: 3px solid #3185B9;
 }
 
-.cm-s-graynight .CodeMirror-gutter-text {
+.cm-s-graynight .CodeMirror-linenumber {
     color: #AFAFAF;
 }
 
@@ -23,12 +23,11 @@
     border-left: 1px solid white !important;
 }
 
-.cm-s-graynight .CodeMirror-gutter-text pre {
+.cm-s-graynight .CodeMirror-linenumber {
     padding: 0 0.5em 0 1em;
-    line-height: 1.1em;
 }
 
-.cm-s-graynight .CodeMirror-lines pre {
+.cm-s-graynight .CodeMirror-lines pre.CodeMirror-line {
     padding: 0 0.75em;
     line-height: 1.1em;
     color: #f8f8f8;

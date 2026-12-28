@@ -215,13 +215,7 @@ ul.dump-node li {
 }
 
 
-/* Automatic height for CodeMirror */
+/* Automatic height for CodeMirror. Its stylesheet is loaded after this one, so it needs !important */
 .CodeMirror {
-    height: auto;
-}
-.CodeMirror-scroll {
-    overflow-y: hidden;
-    overflow-x: auto;
-    height: auto;
     height: auto !important;
 }
