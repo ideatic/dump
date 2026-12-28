@@ -1,5 +1,6 @@
+/* Iconos en SVG incrustado, para no depender de otros ficheros */
 .dump {
-    background: url("overlay.gif") #222;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='3' height='3' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1H0zM1 1h1v1H1zM2 2h1v1H2z'/%3E%3C/svg%3E") #222;
     border: 8px solid #000;
     color: #FFF;
     font-family: "Consolas", "Courier New", "Lucida Console", monospace;
@@ -53,7 +54,7 @@ ul.dump-node li {
 
 .dump .dump-header {
     padding: 2px 0 3px 20px;
-    background-image: url("empty.gif");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M2 0h1v1h-1zM3 1h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM3 3h1v1h-1zM5 3h1v1h-1zM2 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM3 5h1v1h-1zM5 5h1v1h-1zM2 6h1v1h-1zM4 6h1v1h-1zM3 7h1v1h-1zM2 8h1v1h-1z'/%3E%3C/svg%3E");
     background-position: 6px center;
     background-repeat: no-repeat;
     white-space: nowrap;
@@ -62,12 +63,12 @@ ul.dump-node li {
 }
 
 .dump .dump-collapsed {
-    background-image: url("collapsed.gif");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9'%3E%3Cpath fill='%23fff' d='M2 0v9l5-4.5z'/%3E%3C/svg%3E");
     cursor: pointer;
 }
 
 .dump .dump-expanded {
-    background-image: url("expanded.gif");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9'%3E%3Cpath fill='%23fff' d='M0 2h9L4.5 7z'/%3E%3C/svg%3E");
 }
 
 .dump .dump-name {
@@ -90,7 +91,7 @@ ul.dump-node li {
 }
 
 .dump a[target=_blank]{
-    background: url("external.png") no-repeat;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cg fill='none' stroke='%234a8fd9' stroke-width='1.5'%3E%3Cpath d='M6.5 4.75H3.75v7.5h7.5V9.5'/%3E%3Cpath d='M8.5 3.75h3.75V7.5M12 4 7 9'/%3E%3C/g%3E%3C/svg%3E") no-repeat;
     padding-left: 17px;
 }
 
@@ -154,7 +155,7 @@ ul.dump-node li {
 }
 /* Types */
 .dump-header.exception .dump-name {
-    background: url("exception.png") no-repeat left center;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='25' height='25'%3E%3Ccircle cx='12.5' cy='12.5' r='11.5' fill='%23d8403e' stroke='%23a32321'/%3E%3Cpath fill='%23fff' d='M10.6 5.5h3.8l-.8 9h-2.2z'/%3E%3Ccircle cx='12.5' cy='18' r='1.8' fill='%23fff'/%3E%3C/svg%3E") no-repeat left center;
     color: #C83937;
     line-height: 25px;
     padding: 12px 0 12px 30px;
@@ -163,7 +164,7 @@ ul.dump-node li {
 /* Overlay */
 
 .dump-expand {
-    background: url("expand.png");
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath fill='%23fff' d='M2 8h7v5H2z'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='1.3' d='M10.5 3.7h2.8v2.8M13 4l-3 3'/%3E%3C/svg%3E");
     width: 16px;
     height: 16px;
     cursor: pointer;
@@ -208,7 +209,7 @@ ul.dump-node li {
     width: 30px;
     height: 30px;
     cursor: pointer;
-    background: url('close.png');
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Ccircle cx='15' cy='13' r='10' stroke='%23fff' stroke-width='2'/%3E%3Cpath stroke='%23fff' stroke-width='2.5' stroke-linecap='round' d='m11.5 9.5 7 7m0-7-7 7'/%3E%3C/svg%3E");
     position: absolute;
     right: -20px;
     top: -20px;
